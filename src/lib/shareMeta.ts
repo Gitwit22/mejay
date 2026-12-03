@@ -44,6 +44,18 @@ export function storeAssetPath(assetId: string): string {
   return `/api/store/assets/${encodeURIComponent(assetId)}`
 }
 
+/**
+ * A 1200px JPEG copy of a public store image, for link-preview cards. The original uploads
+ * (cover art is at least 3000x3000, often several MB) are too large for iMessage, Google
+ * Messages, WhatsApp and Facebook, which then show a bare link instead of a card.
+ */
+export function storeShareImagePath(assetId: string): string {
+  return `${storeAssetPath(assetId)}/share-image`
+}
+
+/** Cover art is square and at least 3000px, so its share copy is exactly this size. */
+const RELEASE_SHARE_IMAGE_EDGE = '1200'
+
 export function formatSharePrice(amountMinor: unknown, currency: unknown): string | null {
   const amount = Number(amountMinor)
   if (!Number.isFinite(amount) || amount <= 0) return null
@@ -64,9 +76,17 @@ export function clipText(value: string, max: number): string {
   return `${(lastSpace > max * 0.5 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
 }
 
-function imageTags(imageUrl: string | null, alt: string): Record<string, string> {
+function imageTags(imageUrl: string | null, alt: string, size?: {width: string; height: string}): Record<string, string> {
   if (!imageUrl) return {'twitter:card': 'summary'}
-  return {'og:image': imageUrl, 'og:image:alt': alt, 'twitter:image': imageUrl, 'twitter:card': 'summary_large_image'}
+  return {
+    'og:image': imageUrl,
+    'og:image:secure_url': imageUrl,
+    'og:image:type': 'image/jpeg',
+    ...(size ? {'og:image:width': size.width, 'og:image:height': size.height} : {}),
+    'og:image:alt': alt,
+    'twitter:image': imageUrl,
+    'twitter:card': 'summary_large_image',
+  }
 }
 
 /**
@@ -83,7 +103,7 @@ export function buildReleaseShareMeta(release: ShareableRelease, origin: string)
   const price = formatSharePrice(release.amount_minor, release.currency)
   const description = `${action} on ${SITE_NAME}${price ? ` for ${price}` : ''}. Play a preview and download it to keep.`
   const url = `${origin}/app/store/${encodeURIComponent(release.id)}`
-  const image = release.artwork_asset_id ? `${origin}${storeAssetPath(release.artwork_asset_id)}` : null
+  const image = release.artwork_asset_id ? `${origin}${storeShareImagePath(release.artwork_asset_id)}` : null
   return {
     documentTitle: `${heading} | ${SITE_NAME}`,
     tags: {
@@ -95,7 +115,7 @@ export function buildReleaseShareMeta(release: ShareableRelease, origin: string)
       description,
       'twitter:title': title,
       'twitter:description': description,
-      ...imageTags(image, `${release.title} cover art`),
+      ...imageTags(image, `${release.title} cover art`, {width: RELEASE_SHARE_IMAGE_EDGE, height: RELEASE_SHARE_IMAGE_EDGE}),
     },
   }
 }
@@ -106,7 +126,7 @@ export function buildArtistShareMeta(artist: ShareableArtist, origin: string): S
   const blurb = artist.tagline?.trim() || artist.bio?.trim()
   const description = blurb ? clipText(blurb, 200) : `Listen to ${artist.name} and buy their music on ${SITE_NAME}.`
   const imageId = artist.profile_photo_asset_id || artist.banner_asset_id
-  const image = imageId ? `${origin}${storeAssetPath(imageId)}` : null
+  const image = imageId ? `${origin}${storeShareImagePath(imageId)}` : null
   return {
     documentTitle: `${artist.name} | ${SITE_NAME}`,
     tags: {

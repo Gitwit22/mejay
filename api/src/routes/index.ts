@@ -49,7 +49,7 @@ import {
 import {commandProvider as marketplaceAdminCommandProvider, commandRelease as marketplaceAdminCommandRelease, getOverview as marketplaceAdminOverview, recordSplitDispute, replaceDiscoveryFeatures, retryProviderPayouts, getFinanceSummary as marketplaceAdminFinance, exportFinance as marketplaceAdminFinanceExport, getFinanceOrder as marketplaceAdminFinanceOrder, getReleaseReview as marketplaceAdminReleaseReview, getReviewAsset as marketplaceAdminReviewAsset, listChangeRequests, getChangeRequestReview, commandChangeRequest, createOrderDownloadLink, changeOrderBuyerEmail, lookupCustomer, setCustomerFullAccess, listDiscountCodes, createDiscountCode, updateDiscountCode} from './marketplace-admin'
 import {createIndustryReportingBatch, createIndustryReportingCorrection, exportIndustryReportingBatch, getIndustryReporting, resolveIndustryReportingBatch, submitIndustryReportingBatch, validateIndustryReporting} from './marketplace-admin/reporting'
 import {onRequest as stripeWebhook} from './stripe-webhook'
-import {getCatalogAsset, getCatalogRelease, getPublicArtist, listCatalog, recordCatalogPreview} from './store'
+import {getCatalogAsset, getCatalogRelease, getCatalogShareImage, getPublicArtist, listCatalog, recordCatalogPreview} from './store'
 import {createConnectDashboard, createConnectOnboarding, getConnectStatus} from './marketplace/connect'
 import {getProviderReporting, getRecipientEarnings} from './marketplace/reporting'
 import {getPricingPolicy} from './marketplace/pricing'
@@ -90,6 +90,7 @@ export const routes: Array<{method: string; path: string; handler: RouteHandler}
   {method: 'get', path: '/api/store/releases/:releaseId', handler: getCatalogRelease},
   {method: 'get', path: '/api/store/artists/:slug', handler: getPublicArtist},
   {method: 'get', path: '/api/store/assets/:assetId', handler: getCatalogAsset},
+  {method: 'get', path: '/api/store/assets/:assetId/share-image', handler: getCatalogShareImage},
   {method: 'post', path: '/api/store/previews', handler: recordCatalogPreview},
   {method: 'post', path: '/api/store/checkout', handler: createStoreCheckout},
   {method: 'post', path: '/api/store/discount-codes/check', handler: checkDiscountCode},

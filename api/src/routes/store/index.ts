@@ -2,6 +2,7 @@ import {MarketplaceError} from '../../marketplace/service'
 import {previewByteLimit, resolvePreviewRange, StoreService} from '../../marketplace/store-service'
 import {ArtistProfileService} from '../../marketplace/artist-profile-service'
 import type {PrivateBucket} from '../../services/r2'
+import {getShareImage} from '../../services/share-image'
 import {getSessionUserId, readJson} from '../_auth'
 import {applyRateLimit, getClientIp} from '../_security'
 
@@ -115,6 +116,35 @@ export async function getCatalogAsset(context: Context): Promise<Response> {
         'content-length': String(range.end - range.start + 1),
         'content-range': `bytes ${range.start}-${range.end}/${limit}`,
         'accept-ranges': 'bytes',
+      },
+    })
+  } catch (error) {
+    return marketplaceError(error)
+  }
+}
+
+/**
+ * A preview-sized JPEG (at most 1200px) of a public catalog image, for link-preview cards
+ * (og:image). Same visibility rules as getCatalogAsset; audio is never served here. If the small
+ * copy can't be made, the original image is served exactly as getCatalogAsset would.
+ */
+export async function getCatalogShareImage(context: Context): Promise<Response> {
+  if (!context.env.DB) return json({ok: false, error: 'db_not_configured'}, 500)
+  if (!context.env.DOWNLOADS) return json({ok: false, error: 'storage_unavailable'}, 503)
+  const assetId = context.params?.assetId?.trim()
+  if (!assetId) return json({ok: false, error: 'missing_parameter'}, 400)
+  try {
+    const asset = await new StoreService(context.env.DB).getAsset(assetId)
+    if (!asset.mimeType.startsWith('image/')) return json({ok: false, error: 'not_found'}, 404)
+    const image = await getShareImage(context.env.DOWNLOADS, asset.storageKey)
+    if (!image) return getCatalogAsset(context)
+    return new Response(new Uint8Array(image), {
+      status: 200,
+      headers: {
+        'content-type': 'image/jpeg',
+        'cache-control': 'private, max-age=300',
+        'content-disposition': 'inline',
+        'content-length': String(image.byteLength),
       },
     })
   } catch (error) {
