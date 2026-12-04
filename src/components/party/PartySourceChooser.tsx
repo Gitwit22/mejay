@@ -17,7 +17,7 @@ export function PartySourceChooser() {
     if (playableCount === 0) {
       toast({
         title: 'No playable tracks',
-        description: 'Add music from the Import tab first, or files may have been lost after refresh.',
+        description: 'Import music in My Music first, or files may have been lost after refresh.',
         variant: 'destructive',
       });
       return;

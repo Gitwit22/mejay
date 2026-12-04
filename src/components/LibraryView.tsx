@@ -1,5 +1,6 @@
-import { Search, Music, MoreVertical, ListPlus, Check, Plus, X, Play, Shield, CheckSquare, Square } from 'lucide-react';
-import { useState } from 'react';
+import { Search, Music, MoreVertical, ListPlus, Check, Plus, X, Play, Shield, CheckSquare, Square, Upload, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { AUDIO_FILE_ACCEPT } from '@/lib/audioFormats';
 import { useDJStore } from '@/stores/djStore';
 import { cn, formatDuration } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
@@ -23,7 +24,12 @@ export function LibraryView() {
     addTrackToPlaylist,
     createPlaylist,
     switchPartySourceSmooth,
+    importTracks,
+    clearAllImports,
   } = useDJStore();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Tracks imported during this visit, marked "New" so they're easy to spot in the full list.
+  const [recentImportIds, setRecentImportIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddToPlaylist, setShowAddToPlaylist] = useState<string | null>(null);
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -36,6 +42,43 @@ export function LibraryView() {
   // Count only tracks that are "ready" (have a fileBlob and status === "ready")
   const playableTracks = tracks.filter(t => t.fileBlob && t.status === 'ready');
   const playableCount = playableTracks.length;
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      // Unsupported files are skipped (and counted) by importTracks; valid ones still import.
+      const beforeIds = new Set(useDJStore.getState().tracks.map(t => t.id));
+      try {
+        await importTracks(files);
+        const newIds = useDJStore.getState().tracks.filter(t => !beforeIds.has(t.id)).map(t => t.id);
+        if (newIds.length > 0) {
+          setRecentImportIds(prev => new Set([...prev, ...newIds]));
+          setSearchQuery('');
+        }
+        // The store shows the import summary toast (including skipped/undecodable files).
+      } catch (error) {
+        console.error('[Import] Import failed:', error);
+        toast({
+          title: 'Import failed',
+          description: 'Something blocked the import on this device. Try again, or try a different browser (Safari) and ensure Private Browsing is off.',
+          variant: 'destructive',
+        });
+      }
+    }
+    // Reset so choosing the same file again still fires onChange.
+    e.target.value = '';
+  };
+
+  const handleClearAllImports = async () => {
+    if (tracks.length === 0) return;
+    const ok = window.confirm(
+      'This will permanently remove all imported tracks from your device and clear all playlists. Continue?',
+    );
+    if (!ok) return;
+    await clearAllImports();
+    setRecentImportIds(new Set());
+    exitSelectMode();
+  };
 
   const filteredTracks = tracks.filter(track =>
     track.displayName.toLowerCase().includes(searchQuery.toLowerCase())
@@ -150,7 +193,7 @@ export function LibraryView() {
     if (playableCount === 0) {
       toast({
         title: 'No playable tracks',
-        description: 'Import some music first from the Import tab.',
+        description: 'Tap Import Audio Files to add some music first.',
         variant: 'destructive',
       });
       return;
@@ -203,7 +246,7 @@ export function LibraryView() {
                 ? 'bg-white/5 hover:bg-white/10 border border-white/10'
                 : 'bg-white/5 border border-white/10 opacity-50 cursor-not-allowed'
             )}
-            title={playableCount > 0 ? 'Play all tracks in Play Mode' : 'Import music first from the Import tab'}
+            title={playableCount > 0 ? 'Play all tracks in Play Mode' : 'Import music first'}
             type="button"
           >
             <Play className="w-4 h-4" />
@@ -211,6 +254,26 @@ export function LibraryView() {
           </button>
         </div>
       </div>
+
+      {/* Import (merged in from the former Import tab) */}
+      <button
+        type="button"
+        onClick={() => fileInputRef.current?.click()}
+        className="btn-primary-gradient flex items-center justify-center gap-2.5 w-full py-4 text-[15px] mb-4"
+      >
+        <Upload className="w-5 h-5" />
+        Import Audio Files
+      </button>
+      <input
+        ref={fileInputRef}
+        id="mejay-import-audio"
+        type="file"
+        accept={AUDIO_FILE_ACCEPT}
+        multiple
+        onChange={handleFileSelect}
+        className="sr-only"
+        aria-label="Import audio files"
+      />
 
       {/* Selection Action Bar */}
       {isSelectMode && (
@@ -262,13 +325,24 @@ export function LibraryView() {
         ) : filteredTracks.length === 0 ? (
           <div className="text-center py-10">
             <Music className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
-            <h4 className="text-lg font-semibold mb-2">No Tracks Yet</h4>
-            <p className="text-sm text-muted-foreground mb-2">
-              Your music library is empty.
-            </p>
-            <p className="text-xs text-muted-foreground mb-5">
-              Head to the <strong>Import</strong> tab to add audio files.
-            </p>
+            {tracks.length === 0 ? (
+              <>
+                <h4 className="text-lg font-semibold mb-2">No Tracks Yet</h4>
+                <p className="text-sm text-muted-foreground mb-2">
+                  Tap <strong>Import Audio Files</strong> above to add music.
+                </p>
+                <p className="text-xs text-muted-foreground mb-5">
+                  Supports MP3, WAV, M4A, AAC, FLAC, and OGG
+                </p>
+              </>
+            ) : (
+              <>
+                <h4 className="text-lg font-semibold mb-2">No Matches</h4>
+                <p className="text-sm text-muted-foreground mb-5">
+                  No tracks match "{searchQuery}".
+                </p>
+              </>
+            )}
           </div>
         ) : (
           filteredTracks.map((track) => (
@@ -306,6 +380,9 @@ export function LibraryView() {
                 <h5 className="text-sm font-medium truncate">{track.displayName}</h5>
                 <p className="text-xs text-muted-foreground flex items-center gap-2">
                   <span>{formatDuration(track.duration)}</span>
+                  {recentImportIds.has(track.id) && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">New</span>
+                  )}
                   {track.status === 'missing' && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">Missing</span>
                   )}
@@ -372,6 +449,19 @@ export function LibraryView() {
               </div>
             </div>
           ))
+        )}
+
+        {/* Clear All (merged in from the former Import tab) */}
+        {!isLoadingTracks && tracks.length > 0 && !isSelectMode && (
+          <button
+            onClick={() => void handleClearAllImports()}
+            className="mt-4 flex items-center justify-center gap-2.5 w-full py-3 text-[13px] rounded-xl border border-destructive/40 text-destructive bg-destructive/10 hover:bg-destructive/15 transition-colors"
+            type="button"
+            title="Remove all imported tracks and clear playlists"
+          >
+            <Trash2 className="w-4 h-4" />
+            Clear All Library Tracks
+          </button>
         )}
       </div>
 

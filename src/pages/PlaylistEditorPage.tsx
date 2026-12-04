@@ -346,7 +346,7 @@ export default function PlaylistEditorPage() {
                 <Music className="w-12 h-12 text-muted-foreground mb-3" />
                 <h4 className="text-sm font-semibold mb-1">No music yet</h4>
                 <p className="text-xs text-muted-foreground">
-                  Import songs from the <strong>Import</strong> tab to start building playlists.
+                  Import songs in <strong>My Music</strong> to start building playlists.
                 </p>
               </div>
             ) : filteredLibraryTracks.length === 0 ? (
