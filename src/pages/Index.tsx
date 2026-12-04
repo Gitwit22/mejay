@@ -4,7 +4,6 @@ import { TabBar, type TabId } from '@/components/TabBar';
 import { LibraryView } from '@/components/LibraryView';
 import { PartyModeView } from '@/components/PartyModeView';
 import { PlaylistsView } from '@/components/PlaylistsView';
-import { ImportRoomView } from '@/components/ImportRoomView';
 import { useDJStore } from '@/stores/djStore';
 import { useSearchParams } from 'react-router-dom';
 import { DevPlanSwitcher } from '@/components/DevPlanSwitcher';
@@ -20,20 +19,29 @@ import { toast } from '@/hooks/use-toast';
 import { MusicOverviewView } from '@/app/components/MusicOverviewView';
 
 const LAST_TAB_KEY = 'mejay:lastTab';
-const tabs: TabId[] = ['library', 'playlists', 'import', 'music', 'party'];
+const tabs: TabId[] = ['library', 'playlists', 'music', 'party'];
+
+/**
+ * Reads a tab id from the URL or session storage. The old Import tab now lives inside My Music,
+ * so saved links and sessions that still say `import` open My Music.
+ */
+const toTabId = (value: string | null): TabId | null => {
+  if (value === 'import') return 'library';
+  return value && (tabs as string[]).includes(value) ? (value as TabId) : null;
+};
 
 const Index = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabFromUrl = searchParams.get('tab') as TabId | null;
+  const tabFromUrl = toTabId(searchParams.get('tab'));
   const upgradeParam = searchParams.get('upgrade') as 'pro' | 'full_program' | null;
   const authStatus = usePlanStore((s) => s.authStatus);
   const [starterPacksOpen, setStarterPacksOpen] = useState(false);
   const [isFading, setIsFading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>(() => {
-    if (tabFromUrl && tabs.includes(tabFromUrl)) return tabFromUrl;
+    if (tabFromUrl) return tabFromUrl;
     try {
-      const stored = sessionStorage.getItem(LAST_TAB_KEY) as TabId | null;
-      if (stored && tabs.includes(stored)) return stored;
+      const stored = toTabId(sessionStorage.getItem(LAST_TAB_KEY));
+      if (stored) return stored;
     } catch {
       // ignore
     }
@@ -132,7 +140,7 @@ const Index = () => {
 
   // Sync tab from URL
   useEffect(() => {
-    if (tabFromUrl && tabs.includes(tabFromUrl)) {
+    if (tabFromUrl) {
       setActiveTab(tabFromUrl);
     }
   }, [tabFromUrl]);
@@ -185,7 +193,7 @@ const Index = () => {
           activeTab === 'party'
             ? 'pt-3 overflow-visible md:overflow-hidden'
             : 'pt-14 overflow-visible md:overflow-hidden',
-          ['library', 'playlists', 'import'].includes(activeTab) && 'pb-16'
+          (activeTab === 'library' || activeTab === 'playlists') && 'pb-16'
         )}
       >
         {/* Logo Header (hide in Party Mode to maximize usable viewport) */}
@@ -215,13 +223,12 @@ const Index = () => {
         >
           {activeTab === 'library' && <LibraryView />}
           {activeTab === 'playlists' && <PlaylistsView />}
-          {activeTab === 'import' && <ImportRoomView />}
           {activeTab === 'music' && <MusicOverviewView />}
           {activeTab === 'party' && <PartyModeView />}
         </div>
       </div>
 
-      {['library', 'playlists', 'import'].includes(activeTab) && <button type="button" className="latest-on-mejay" onClick={() => switchTab('music')}><span><strong>LATEST ON MEJAY</strong><small>New Music · New Projects · Trending</small></span><span aria-hidden="true">→</span></button>}
+      {(activeTab === 'library' || activeTab === 'playlists') && <button type="button" className="latest-on-mejay" onClick={() => switchTab('music')}><span><strong>LATEST ON MEJAY</strong><small>New Music · New Projects · Trending</small></span><span aria-hidden="true">→</span></button>}
 
       {/* Tab Bar */}
       <TabBar activeTab={activeTab} onTabChange={switchTab} />

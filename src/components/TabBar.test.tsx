@@ -5,12 +5,12 @@ import { TabBar } from './TabBar';
 describe('TabBar', () => {
   const mockOnTabChange = vi.fn();
 
-  it('should render all five tabs', () => {
+  it('should render the four tabs (Import now lives inside My Music)', () => {
     render(<TabBar activeTab="library" onTabChange={mockOnTabChange} />);
     
     expect(screen.getByText('My Music')).toBeInTheDocument();
     expect(screen.getByText('Playlists')).toBeInTheDocument();
-    expect(screen.getByText('Import')).toBeInTheDocument();
+    expect(screen.queryByText('Import')).not.toBeInTheDocument();
     expect(screen.getByText('Discover')).toBeInTheDocument();
     expect(screen.getByText('Play Mode')).toBeInTheDocument();
   });
@@ -52,10 +52,6 @@ describe('TabBar', () => {
     expect(mockOnTabChange).toHaveBeenCalledWith('playlists');
     
     mockOnTabChange.mockClear();
-    fireEvent.click(screen.getByText('Import'));
-    expect(mockOnTabChange).toHaveBeenCalledWith('import');
-
-    mockOnTabChange.mockClear();
     fireEvent.click(screen.getByText('Discover'));
     expect(mockOnTabChange).toHaveBeenCalledWith('music');
     
@@ -69,6 +65,6 @@ describe('TabBar', () => {
     
     // Check that SVG icons are present
     const svgElements = container.querySelectorAll('svg');
-    expect(svgElements.length).toBe(5); // One for each tab
+    expect(svgElements.length).toBe(4); // One for each tab
   });
 });
