@@ -37,6 +37,8 @@ export type StoreTrack = {
   duration_ms: number | null
   explicit: boolean
   preview_asset_id: string | null
+  /** The song's credit, e.g. "John Blaze feat. Boldy James" (absent from older API responses). */
+  artist_credit?: string
   /** Single-song offer; null when the song is only sold with the release. */
   product_id?: string | null
   amount_minor?: number | null

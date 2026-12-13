@@ -1,4 +1,4 @@
-import {joinArtistNames, parseCredits, releaseCreditsJsonSql} from '../marketplace/artist-credit'
+import {parseCredits, releaseCreditsJsonSql, trackArtistCredit} from '../marketplace/artist-credit'
 import type {Database} from '../marketplace/service'
 
 /** Everything a music player shows, for one track, in the release's current state. */
@@ -63,16 +63,12 @@ function releaseYear(row: Row): string | null {
 
 /** Pure mapping, unit-tested: "Artist feat. A & B", versions in titles, year fallback. */
 export function toTagData(row: Row): TrackTagData {
-  const credits = parseCredits(row.release_credits)
-  const releaseLead = row.release_artist?.trim() || row.track_artist?.trim() || 'Unknown Artist'
-  // Album artist: every primary artist on the release ("A & B"), never the features.
-  const albumArtist = joinArtistNames([releaseLead, ...credits.filter((credit) => credit.role === 'primary').map((credit) => credit.name)])
-  const trackLead = row.track_artist?.trim()
-  const lead = trackLead && trackLead !== releaseLead ? trackLead : albumArtist
-  const leadNames = new Set(lead.toLowerCase().split(/, | & /))
-  const featured = joinArtistNames([...credits.filter((credit) => credit.role === 'featured').map((credit) => credit.name), ...(row.featured_artists ?? [])]
-    .filter((name) => name && !leadNames.has(name.trim().toLowerCase())))
-  const artist = featured ? `${lead} feat. ${featured}` : lead
+  // Album artist: every primary artist on the release ("A & B"), never the features. The same rule
+  // credits the song on the store's tracklist.
+  const {artist, albumArtist} = trackArtistCredit({
+    releaseArtist: row.release_artist, trackArtist: row.track_artist,
+    releaseCredits: parseCredits(row.release_credits), trackFeatured: row.featured_artists,
+  })
   const copyright = row.copyright_holder?.trim()
     ? `${row.copyright_year ? `${row.copyright_year} ` : ''}${row.copyright_holder.trim()}`
     : null

@@ -1559,6 +1559,40 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
       expect((await pool.query(`SELECT 1 FROM auth_ip_rates WHERE ip = '192.0.2.21' AND purpose = 'release_view'`)).rowCount).toBe(0)
     })
 
+    it('lists each song on the release page with its artist and full length, measured from the audio when none was entered', async () => {
+      const live = await prepareLiveRelease('Tracklist')
+      const store = new StoreService(new Database(connectionString!, pool) as never)
+      const lead = (await pool.query<{name: string}>('SELECT name FROM artists WHERE id = $1', [live.artist.id])).rows[0].name
+      // The feature is credited on the release only, as on MIA.
+      await pool.query(
+        `INSERT INTO release_artist_credits (id, provider_profile_id, release_id, role, display_name, position) VALUES ($1, $2, $3, 'featured', 'Boldy James', 0)`,
+        [crypto.randomUUID(), live.provider.id, live.release.id],
+      )
+      type Track = {duration_ms: number | null; artist_credit: string}
+      const tracks = async () => (await store.getRelease(live.release.id) as {tracks: Track[]}).tracks
+      // An entered length is used as is.
+      expect(await tracks()).toEqual([expect.objectContaining({duration_ms: 180_000, artist_credit: `${lead} feat. Boldy James`})])
+
+      // No length entered and no MP3 made yet: nothing to show.
+      await pool.query('UPDATE tracks SET duration_ms = NULL WHERE id = $1', [live.track.id])
+      expect((await tracks())[0].duration_ms).toBeNull()
+      // The length MeJay measured making the buyer's MP3 from the current audio fills the gap.
+      const master = (await pool.query<{id: string}>(`SELECT id FROM marketplace_assets WHERE track_id = $1 AND kind = 'audio' AND processing_status = 'ready' ORDER BY created_at DESC LIMIT 1`, [live.track.id])).rows[0]
+      const insertDelivery = (sourceAssetId: string, durationMs: unknown) => pool.query(
+        `INSERT INTO marketplace_assets (id, provider_profile_id, track_id, kind, storage_key, mime_type, byte_size, processing_status, metadata)
+         VALUES ($1, $2, $3, 'audio_delivery', $4, 'audio/mpeg', 9000000, 'ready', $5)`,
+        [crypto.randomUUID(), live.provider.id, live.track.id, `marketplace/${live.provider.id}/audio_delivery/${crypto.randomUUID()}.mp3`, JSON.stringify({sourceAssetId, durationMs})],
+      )
+      // An MP3 made from replaced audio is never trusted for the length.
+      await insertDelivery(crypto.randomUUID(), 99_000)
+      expect((await tracks())[0].duration_ms).toBeNull()
+      await insertDelivery(master.id, 221_623)
+      expect(await tracks()).toEqual([expect.objectContaining({duration_ms: 221_623, artist_credit: `${lead} feat. Boldy James`})])
+      // Credit inputs stay internal.
+      expect((await tracks())[0]).not.toHaveProperty('release_credits')
+      expect((await tracks())[0]).not.toHaveProperty('featured_artists')
+    })
+
     it('saves release-page fields and galleries for the owning artist only, exposing them only while the page is public', async () => {
       await resetIsrcState()
       const live = await prepareLiveRelease('PageOwner')

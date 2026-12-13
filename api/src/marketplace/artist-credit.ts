@@ -26,6 +26,27 @@ export function formatArtistCredit(lead: string | null | undefined, credits: Art
   return featured ? `${main} feat. ${featured}`.trim() : main
 }
 
+/**
+ * One song's credit, the same everywhere it is shown (the store tracklist and the buyer's MP3 tags):
+ * the song's own lead if it differs from the release's, otherwise every primary artist on the release;
+ * then "feat." with the release's featured artists and the song's own. `albumArtist` never has features.
+ */
+export function trackArtistCredit(input: {
+  releaseArtist: string | null | undefined
+  trackArtist: string | null | undefined
+  releaseCredits: ArtistCredit[]
+  trackFeatured?: Array<string | null | undefined> | null
+}): {artist: string; albumArtist: string} {
+  const releaseLead = input.releaseArtist?.trim() || input.trackArtist?.trim() || 'Unknown Artist'
+  const albumArtist = joinArtistNames([releaseLead, ...input.releaseCredits.filter((credit) => credit.role === 'primary').map((credit) => credit.name)])
+  const trackLead = input.trackArtist?.trim()
+  const lead = trackLead && trackLead !== releaseLead ? trackLead : albumArtist
+  const leadNames = new Set(lead.toLowerCase().split(/, | & /))
+  const featured = joinArtistNames([...input.releaseCredits.filter((credit) => credit.role === 'featured').map((credit) => credit.name), ...(input.trackFeatured ?? [])]
+    .filter((name) => name && !leadNames.has(name.trim().toLowerCase())))
+  return {artist: featured ? `${lead} feat. ${featured}` : lead, albumArtist}
+}
+
 /** SQL: release `alias`'s additional credits as a JSON array of {role, name}, primaries first, in order. */
 export function releaseCreditsJsonSql(alias: string): string {
   return `COALESCE((SELECT json_agg(json_build_object('role', credit.role, 'name', credit.display_name) ORDER BY credit.role DESC, credit.position)
