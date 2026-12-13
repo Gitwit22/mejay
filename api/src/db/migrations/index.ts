@@ -26,6 +26,7 @@ import {editorialStoriesMigration} from './0023-editorial-stories'
 import {editorialStoryViewsMigration} from './0024-editorial-story-views'
 import {previewLengthMigration} from './0025-preview-length'
 import {discountCodesMigration} from './0026-discount-codes'
+import {releasePageViewsMigration} from './0027-release-page-views'
 import type {Migration} from './types'
 
 export const migrations: readonly Migration[] = [
@@ -55,6 +56,7 @@ export const migrations: readonly Migration[] = [
   editorialStoryViewsMigration,
   previewLengthMigration,
   discountCodesMigration,
+  releasePageViewsMigration,
 ]
 
 const MIGRATION_LOCK_ID = 764_329_101

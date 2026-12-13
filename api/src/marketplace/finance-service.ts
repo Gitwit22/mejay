@@ -43,6 +43,13 @@ export type FinanceOrderRow = {
   /** Checkout email for guests, otherwise the buyer's account email. */
   buyer_email: string | null
   guest_checkout: boolean
+  /** Logged downloads across the order's entitlements (only downloads that started streaming are logged). */
+  download_count: number
+  last_downloaded_at: string | Date | null
+  /** True while a pre-order's files are still held until release day. */
+  download_held: boolean | null
+  /** True when every entitlement was revoked (refund or lost dispute); null when the order has none. */
+  download_revoked: boolean | null
   /** platform_revenue credits minus debits from the immutable ledger (sale less refunds). */
   platform_revenue_net_minor: number
 }
@@ -105,7 +112,23 @@ export type FinanceSummary = {
     livemode: boolean | null
     buyerEmail: string | null
     guestCheckout: boolean
+    /** Whether the buyer has downloaded their music. */
+    download: {state: DownloadState; count: number; lastDownloadedAt: string | null}
   }>
+}
+
+/**
+ * Where a sale's delivery stands, for spotting buyers who never got their music:
+ * downloaded at least once, available but never downloaded, a pre-order held until release day,
+ * access removed (refund or lost dispute), or no download granted at all.
+ */
+export type DownloadState = 'downloaded' | 'not_downloaded' | 'held' | 'revoked' | 'none'
+
+export function downloadState(row: Pick<FinanceOrderRow, 'download_count' | 'download_held' | 'download_revoked'>): DownloadState {
+  if (row.download_revoked === null || row.download_revoked === undefined) return 'none'
+  if (row.download_revoked) return 'revoked'
+  if (Number(row.download_count) > 0) return 'downloaded'
+  return row.download_held ? 'held' : 'not_downloaded'
 }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -238,6 +261,11 @@ export function buildFinanceSummary(filters: FinanceFilters, rows: FinanceOrderR
         livemode: row.livemode,
         buyerEmail: row.buyer_email ?? null,
         guestCheckout: Boolean(row.guest_checkout),
+        download: {
+          state: downloadState(row),
+          count: Number(row.download_count ?? 0),
+          lastDownloadedAt: row.last_downloaded_at ? new Date(row.last_downloaded_at).toISOString() : null,
+        },
       })
     }
   }
@@ -309,9 +337,18 @@ export class MarketplaceFinanceService {
            purchase_order.payment_status, purchase_order.transfer_status, purchase_order.dispute_status,
            purchase_order.livemode,
            LOWER(COALESCE(purchase_order.buyer_email, buyer.email)) AS buyer_email,
-           (purchase_order.buyer_user_id IS NULL) AS guest_checkout
+           (purchase_order.buyer_user_id IS NULL) AS guest_checkout,
+           delivery.download_count, delivery.last_downloaded_at, delivery.download_held, delivery.download_revoked
          FROM marketplace_orders purchase_order
          JOIN marketplace_order_items item ON item.order_id = purchase_order.id
+         LEFT JOIN LATERAL (
+           SELECT COUNT(download.id)::integer AS download_count, MAX(download.downloaded_at) AS last_downloaded_at,
+             BOOL_OR(entitlement.delivery_status = 'held') AS download_held,
+             BOOL_AND(entitlement.status = 'revoked') AS download_revoked
+           FROM download_entitlements entitlement
+           LEFT JOIN marketplace_download_events download ON download.entitlement_id = entitlement.id
+           WHERE entitlement.order_id = purchase_order.id
+         ) delivery ON TRUE
          LEFT JOIN provider_profiles provider ON provider.id = purchase_order.provider_profile_id
          LEFT JOIN marketplace_checkout_attempts attempt ON attempt.id = purchase_order.checkout_attempt_id
          LEFT JOIN users buyer ON buyer.id = purchase_order.buyer_user_id

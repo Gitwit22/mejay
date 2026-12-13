@@ -305,6 +305,8 @@ export type MarketplaceFinanceSummary = {
     /** Checkout email for guests, otherwise the buyer's account email. */
     buyerEmail?: string | null
     guestCheckout?: boolean
+    /** Whether the buyer has downloaded their music (absent from older API responses). */
+    download?: {state: 'downloaded' | 'not_downloaded' | 'held' | 'revoked' | 'none'; count: number; lastDownloadedAt: string | null}
   }>
 }
 

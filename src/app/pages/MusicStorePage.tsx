@@ -1,17 +1,18 @@
 import {useEffect, useRef, useState} from 'react'
 import {useMutation, useQuery} from '@tanstack/react-query'
-import {ArrowLeft, Disc3, Pause, Play, Share2, Tag, UserRound, X} from 'lucide-react'
+import {ArrowLeft, Disc3, Eye, Pause, Play, Share2, Tag, UserRound, X} from 'lucide-react'
 import {Link, useParams, useSearchParams} from 'react-router-dom'
 
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {Skeleton} from '@/components/ui/skeleton'
 import {toast} from '@/hooks/use-toast'
-import {getStoreRelease, storeAssetUrl, type StoreRelease, type StoreTrack} from '@/lib/musicStoreApi'
+import {getStoreRelease, recordStoreReleaseView, storeAssetUrl, type StoreRelease, type StoreTrack} from '@/lib/musicStoreApi'
 import {checkDiscountCode, startStoreCheckout, type DiscountQuote} from '@/lib/marketplaceCommerceApi'
 import {usePreview, type PreviewController} from '@/hooks/useStorePreview'
 import {isPreorder, PREORDER_CHARGE_NOTICE, preorderLabel} from '@/lib/releaseTime'
 import {shareLink} from '@/lib/shareLink'
+import {formatViewCount} from '@/lib/viewCount'
 
 export function PreorderBadge({release, className}: {release: Pick<StoreRelease, 'availability' | 'release_at' | 'release_timezone'>; className?: string}) {
   if (!isPreorder(release)) return null
@@ -27,6 +28,13 @@ export function StoreReleasePage() {
   const [searchParams] = useSearchParams()
   const linkCode = searchParams.get('code')?.trim().slice(0, 64) || null
   const [discount, setDiscount] = useState<DiscountQuote | null>(null)
+  // One view per opened release (the server also ignores repeat visits for 30 minutes).
+  const counted = useRef<string | null>(null)
+  useEffect(() => {
+    if (!detail.data || counted.current === releaseId) return
+    counted.current = releaseId
+    void recordStoreReleaseView(releaseId).catch(() => undefined)
+  }, [detail.data, releaseId])
   if (detail.isLoading) return <StoreLoading />
   if (detail.isError || !detail.data) return <StoreError message={detail.error?.message || 'Release not found'} />
   const {release, tracks} = detail.data
@@ -36,9 +44,11 @@ export function StoreReleasePage() {
   </main></div>
 }
 
-export function ProductCard({release, preview, featured}: {release: StoreRelease; preview: PreviewController; featured: boolean}) {
+/** `viewCount` is shown only where it is passed (artist pages; an unviewed card keeps the line so rows align); the store grid leaves it out. */
+export function ProductCard({release, preview, featured, viewCount}: {release: StoreRelease; preview: PreviewController; featured: boolean; viewCount?: number}) {
+  const views = formatViewCount(viewCount)
   const playing = preview.playingId === release.id
-  return <article className="group min-w-0"><Link to={`/app/store/${release.id}`}><Cover release={release} className="aspect-square w-full transition duration-300 group-hover:brightness-110" /></Link><div className="pt-4"><Link to={`/app/store/${release.id}`} className={`block truncate font-bold hover:text-emerald-400 ${featured ? 'text-lg' : ''}`}>{release.title}</Link><p className="mt-1 truncate text-sm text-zinc-400"><ArtistCredit release={release} linkClassName="hover:text-emerald-400 hover:underline" /></p><p className="mt-1 text-xs text-zinc-600">{releaseTypeLabel(release.release_type)} · {release.genre || 'Uncategorized'}</p><PreorderBadge release={release} className="mt-1" /><div className="mt-4 flex items-center justify-between gap-2"><Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-zinc-300" disabled={!release.preview_asset_id} onClick={() => preview.toggle(release.id, release.preview_asset_id)}>{playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}Preview</Button><span className="font-semibold">{formatPrice(release.amount_minor, release.currency)}</span></div><PurchaseButton className="mt-2 w-full" label={isPreorder(release) ? 'Pre-order' : 'Buy'} available={release.purchase_available} productId={release.product_id} /></div></article>
+  return <article className="group min-w-0"><Link to={`/app/store/${release.id}`}><Cover release={release} className="aspect-square w-full transition duration-300 group-hover:brightness-110" /></Link><div className="pt-4"><Link to={`/app/store/${release.id}`} className={`block truncate font-bold hover:text-emerald-400 ${featured ? 'text-lg' : ''}`}>{release.title}</Link><p className="mt-1 truncate text-sm text-zinc-400"><ArtistCredit release={release} linkClassName="hover:text-emerald-400 hover:underline" /></p><p className="mt-1 text-xs text-zinc-600">{releaseTypeLabel(release.release_type)} · {release.genre || 'Uncategorized'}</p>{views ? <p className="mt-1 flex items-center gap-1 text-xs text-zinc-500"><Eye aria-hidden="true" className="h-3 w-3" />{views}</p> : viewCount !== undefined && <p aria-hidden="true" className="mt-1 h-4" />}<PreorderBadge release={release} className="mt-1" /><div className="mt-4 flex items-center justify-between gap-2"><Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-zinc-300" disabled={!release.preview_asset_id} onClick={() => preview.toggle(release.id, release.preview_asset_id)}>{playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}Preview</Button><span className="font-semibold">{formatPrice(release.amount_minor, release.currency)}</span></div><PurchaseButton className="mt-2 w-full" label={isPreorder(release) ? 'Pre-order' : 'Buy'} available={release.purchase_available} productId={release.product_id} /></div></article>
 }
 
 export function Cover({release, className}: {release: Pick<StoreRelease, 'artwork_asset_id' | 'title'>; className?: string}) {

@@ -152,6 +152,31 @@ export async function getCatalogShareImage(context: Context): Promise<Response> 
   }
 }
 
+/**
+ * Counts a visitor opening a release's page (the view count shown on artist pages). One view per
+ * visitor per release every 30 minutes, and at most 300 counted views per visitor per hour, so
+ * refreshing or replaying requests can't inflate it. Unlisted releases 404 before any rate-limit
+ * row is written. Link-preview crawlers never call this; it's sent by the page itself.
+ */
+export async function recordCatalogReleaseView(context: Context): Promise<Response> {
+  if (!context.env.DB) return json({ok: false, error: 'db_not_configured'}, 500)
+  const releaseId = context.params?.releaseId?.trim() ?? ''
+  if (!/^[A-Za-z0-9-]{1,128}$/.test(releaseId)) return json({ok: false, error: 'not_found', message: 'Catalog release was not found'}, 404)
+  try {
+    const store = new StoreService(context.env.DB)
+    const current = await store.releaseViewCount(releaseId)
+    const ip = getClientIp(context.request)
+    const perRelease = await applyRateLimit({db: context.env.DB, key: ip, purpose: 'release_view', kind: releaseId, maxPerWindow: 1, windowSeconds: 30 * 60, lockoutMs: 30 * 60 * 1000})
+    const overall = perRelease.ok
+      ? await applyRateLimit({db: context.env.DB, key: ip, purpose: 'release_view', kind: '*', maxPerWindow: 300, windowSeconds: 60 * 60})
+      : {ok: false}
+    if (!perRelease.ok || !overall.ok) return json({ok: true, data: {counted: false, views: current}})
+    return json({ok: true, data: {counted: true, views: await store.recordReleaseView(releaseId)}}, 201)
+  } catch (error) {
+    return marketplaceError(error)
+  }
+}
+
 export async function recordCatalogPreview(context: Context): Promise<Response> {
   if (!context.env.DB) return json({ok: false, error: 'db_not_configured'}, 500)
   const body = await readJson(context.request) as {assetId?: unknown}

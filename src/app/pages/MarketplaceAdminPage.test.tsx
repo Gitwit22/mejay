@@ -1,5 +1,5 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react'
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
@@ -162,7 +162,7 @@ describe('MarketplaceAdminPage industry reporting', () => {
     expect(getMarketplaceFinance).toHaveBeenLastCalledWith({providerId: 'provider-1'})
   })
 
-  function renderFinance() {
+  function renderFinance(download?: {state: 'downloaded' | 'not_downloaded' | 'held' | 'revoked' | 'none'; count: number; lastDownloadedAt: string | null}) {
     vi.mocked(getMarketplaceAdminOverview).mockResolvedValue({
       role: 'admin', counts: {}, pending: [], catalog: [], providers: [{id: 'provider-1', display_name: 'John Blaze'}],
       artists: [], isrcs: [], rights: [], pricing: [], splits: [], takedowns: [],
@@ -177,7 +177,7 @@ describe('MarketplaceAdminPage industry reporting', () => {
         pendingTransfers: {count: 1, amountMinor: 231}, failedTransfers: {count: 0, amountMinor: 0},
       },
       byProvider: [{providerId: 'provider-1', providerName: 'John Blaze', orders: 1, grossMinor: 300, platformCommissionMinor: 30, artistAllocationMinor: 231, artistEarningsMinor: 231, refundsMinor: 0, pendingPayoutMinor: 231, paidOutMinor: 0}],
-      transactions: [{orderId: 'order-mia', paidAt: '2026-10-28T11:03:15.000Z', providerId: 'provider-1', providerName: 'John Blaze', releaseTitle: 'MIA', artistName: 'John Blaze', grossMinor: 300, platformCommissionMinor: 30, stripeFeeMinor: null, artistAllocationMinor: 231, refundedMinor: 0, paymentStatus: 'paid', transferStatus: 'pending', disputeStatus: 'none', livemode: true, buyerEmail: 'jonbutler422@gmail.com', guestCheckout: true}],
+      transactions: [{orderId: 'order-mia', paidAt: '2026-10-28T11:03:15.000Z', providerId: 'provider-1', providerName: 'John Blaze', releaseTitle: 'MIA', artistName: 'John Blaze', grossMinor: 300, platformCommissionMinor: 30, stripeFeeMinor: null, artistAllocationMinor: 231, refundedMinor: 0, paymentStatus: 'paid', transferStatus: 'pending', disputeStatus: 'none', livemode: true, buyerEmail: 'jonbutler422@gmail.com', guestCheckout: true, ...(download ? {download} : {})}],
     })
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}})
     render(<QueryClientProvider client={queryClient}><MemoryRouter><MarketplaceAdminPage /></MemoryRouter></QueryClientProvider>)
@@ -200,6 +200,20 @@ describe('MarketplaceAdminPage industry reporting', () => {
     const row = await screen.findByRole('row', {name: 'Open order order-mia'})
     expect(within(row).getByText('jonbutler422@gmail.com')).toBeInTheDocument()
     expect(within(row).getByText('Guest')).toBeInTheDocument()
+  })
+
+  it('shows whether each buyer downloaded their music, highlighting buyers who never did', async () => {
+    renderFinance({state: 'downloaded', count: 3, lastDownloadedAt: '2026-12-13T18:27:48.047Z'})
+    const row = await screen.findByRole('row', {name: 'Open order order-mia'})
+    expect(within(row).getByText('Downloaded 3×')).toBeInTheDocument()
+    expect(within(row).getByText('Last Dec 13')).toBeInTheDocument()
+    cleanup()
+    renderFinance({state: 'not_downloaded', count: 0, lastDownloadedAt: null})
+    expect(within(await screen.findByRole('row', {name: 'Open order order-mia'})).getByText('Not downloaded yet')).toHaveClass('text-amber-300')
+    cleanup()
+    // Older API responses without the field still render the table.
+    renderFinance()
+    expect(within(await screen.findByRole('row', {name: 'Open order order-mia'})).queryByText(/downloaded|unlocks|access removed/i)).not.toBeInTheDocument()
   })
 
   it('finds a customer by email from the header and opens their purchase', async () => {

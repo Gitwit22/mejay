@@ -64,6 +64,26 @@ describe('public artist page', () => {
     expect(screen.getByRole('link', {name: /Back to MeJay/})).toHaveAttribute('href', '/app')
   })
 
+  it('shows how many times each release was viewed, hiding releases nobody has opened yet', async () => {
+    vi.mocked(getPublicArtist).mockResolvedValue({
+      artist: {
+        id: 'artist-1', name: 'John Blaze', slug: 'john-blaze', tagline: null, bio: null, location: null, genres: [], links: {},
+        spotify_artist_id: null, apple_music_artist_id: null, profile_photo_asset_id: null, banner_asset_id: null, verified: false,
+      },
+      releases: [
+        {...release('release-new', 'Night Drive'), view_count: 1234},
+        {...release('release-mid', 'Middle'), view_count: 1},
+        {...release('release-old', 'Early Days'), view_count: 0},
+      ],
+    })
+    renderPage()
+    expect(await screen.findByText('1,234 views')).toBeInTheDocument()
+    expect(screen.getByText('1 view')).toBeInTheDocument()
+    expect(screen.getByText('Early Days')).toBeInTheDocument()
+    expect(screen.queryByText(/^0 views?$/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^[\d,]+ views?$/)).toHaveLength(2)
+  })
+
   it('builds the release-website layout from the artist page fields', async () => {
     vi.mocked(getPublicArtist).mockResolvedValue({
       artist: {

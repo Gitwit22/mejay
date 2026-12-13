@@ -241,7 +241,10 @@ export class ArtistProfileService {
   }
 
   private async publicPage(artist: ArtistRow & {verified: boolean}): Promise<{artist: PublicArtistProfile; releases: unknown[]}> {
-    const releases = await new StoreService(this.database).listCatalog(artist.id)
+    const store = new StoreService(this.database)
+    const catalog = await store.listCatalog(artist.id)
+    const views = await store.artistReleaseViewCounts(artist.id)
+    const releases = (catalog as Array<Record<string, unknown>>).map((release) => ({...release, view_count: views.get(release.id as string) ?? 0}))
     const {provider_profile_id: _provider, profile_updated_at: _updated, ...publicProfile} = artist
     return {artist: {...publicProfile, verified: Boolean(artist.verified), gallery: await listGallery(this.database, artist.id)}, releases}
   }
