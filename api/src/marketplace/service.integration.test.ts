@@ -26,7 +26,7 @@ import {CustomerLookupService} from './customer-lookup-service'
 import {setCustomerFullAccess} from '../routes/marketplace-admin'
 import {onRequest as accountMe} from '../routes/account/me'
 import {claimGuestPurchases} from './commerce-service'
-import {claimStorePurchases, downloadGuestFile, recoverGuestAccess} from '../routes/store/commerce'
+import {claimStorePurchases, downloadGuestFile, downloadStorePurchase, recoverGuestAccess} from '../routes/store/commerce'
 import {signVerifiedToken} from '../routes/_auth'
 import {ensurePreviewJobs, wakeConverterIfQueued} from './preview-jobs'
 import {getCatalogAsset, recordCatalogReleaseView} from '../routes/store'
@@ -1063,6 +1063,38 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
       const otherBuyer = crypto.randomUUID()
       await pool.query(`INSERT INTO users (id, email, account_intent) VALUES ($1, $2, 'consumer')`, [otherBuyer, `song2-${otherBuyer.slice(0, 8)}@example.test`])
       await expect(commerce.createCheckout(otherBuyer, songProduct.rows[0].id, 'https://app.test')).rejects.toMatchObject({code: 'product_not_found'})
+
+      // The buyer still downloads the song they paid for through the real HTTP route, after the takedown,
+      // getting exactly the file snapshotted at checkout as an attachment.
+      const signIn = async (userId: string) => {
+        const token = crypto.randomUUID()
+        await pool.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, CURRENT_TIMESTAMP + INTERVAL '1 hour')`, [
+          createHash('sha256').update(`session:${token}:dev-session-pepper`).digest('hex'), userId,
+        ])
+        return `mejay_session=${token}`
+      }
+      const fileId = purchase.files[0].id
+      const snapshot = (await pool.query<{storage_key: string; file_name: string}>('SELECT storage_key, file_name FROM download_entitlement_files WHERE id = $1', [fileId])).rows[0]
+      const requestedKeys: string[] = []
+      const bucket = {getExact: vi.fn(async (key: string, range?: string) => {
+        requestedKeys.push(key)
+        return {body: new Response('RIFF-song').body!, contentLength: 9, contentRange: range ? 'bytes 0-8/9' : undefined}
+      })}
+      const download = (cookie: string | null, entitlementId = purchase.entitlement_id) => downloadStorePurchase({
+        request: new Request(`https://api.test/api/store/purchases/${entitlementId}/files/${fileId}/download`, {headers: cookie ? {cookie} : {}}),
+        env: {DB: new Database(connectionString!, pool), DOWNLOADS: bucket as never, STRIPE_SECRET_KEY: 'sk_test', MARKETPLACE_PLATFORM_FEE_BPS: '1000'},
+        params: {entitlementId, fileId},
+      })
+      const response = await download(await signIn(buyerId))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-disposition')).toBe(`attachment; filename="${snapshot.file_name}"`)
+      expect(await response.text()).toBe('RIFF-song')
+      expect(requestedKeys).toEqual([snapshot.storage_key])
+      expect((await pool.query('SELECT buyer_user_id FROM marketplace_download_events WHERE entitlement_file_id = $1', [fileId])).rows).toEqual([{buyer_user_id: buyerId}])
+      // Signed out is told to sign in; another account can't reach the file; neither touches storage.
+      expect((await download(null)).status).toBe(401)
+      expect((await download(await signIn(otherBuyer))).status).toBe(404)
+      expect(requestedKeys).toHaveLength(1)
     })
 
     it('refuses a song checkout to a buyer who already owns the release', async () => {
