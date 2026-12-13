@@ -1054,7 +1054,7 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
       const report = await new MarketplaceReportingService(new Database(connectionString!, pool) as never).getProviderReport(fixture.userId, 'all')
       expect(report.transactions.find((row) => row.orderId === orderId)).toMatchObject({songTitle: 'Song Track', releaseTitle: 'Song Release', buyerEmail: `song-${buyerId.slice(0, 8)}@example.test`, priceMinor: 349, earningsMinor: 274})
       const finance = await new MarketplaceFinanceService(new Database(connectionString!, pool) as never).getSummary(adminUserId, {providerId: fixture.provider.id})
-      expect(finance.transactions[0]).toMatchObject({orderId, songTitle: 'Song Track', grossMinor: 349})
+      expect(finance.transactions[0]).toMatchObject({orderId, songTitle: 'Song Track', grossMinor: 349, download: {state: 'not_downloaded', count: 0, lastDownloadedAt: null}})
 
       // Taking the release down stops song sales too.
       await adminService().commandRelease(adminUserId, fixture.release.id, {action: 'takedown', expectedVersion: fixture.version, note: 'Rights claim'})
@@ -1091,6 +1091,9 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
       expect(await response.text()).toBe('RIFF-song')
       expect(requestedKeys).toEqual([snapshot.storage_key])
       expect((await pool.query('SELECT buyer_user_id FROM marketplace_download_events WHERE entitlement_file_id = $1', [fileId])).rows).toEqual([{buyer_user_id: buyerId}])
+      // The admin orders table now shows this sale as downloaded.
+      const afterDownload = await new MarketplaceFinanceService(new Database(connectionString!, pool) as never).getSummary(adminUserId, {providerId: fixture.provider.id})
+      expect(afterDownload.transactions.find((row) => row.orderId === orderId)?.download).toMatchObject({state: 'downloaded', count: 1, lastDownloadedAt: expect.any(String)})
       // Signed out is told to sign in; another account can't reach the file; neither touches storage.
       expect((await download(null)).status).toBe(401)
       expect((await download(await signIn(otherBuyer))).status).toBe(404)

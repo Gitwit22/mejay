@@ -95,9 +95,28 @@ describe('marketplace finance summary', () => {
       refunded_amount_minor: 0, platform_fee_bps: 1000, payment_status: 'paid', transfer_status: 'transferred',
       dispute_status: 'none', livemode: false, platform_revenue_net_minor: 159,
       buyer_email: 'fan@example.test', guest_checkout: true,
+      download_count: 0, last_downloaded_at: null, download_held: false, download_revoked: false,
       ...overrides,
     }
   }
+
+  it('tells which buyers downloaded their music, which never did, and which are waiting or lost access', () => {
+    const rows = [
+      order({download_count: 3, last_downloaded_at: new Date('2026-12-13T18:27:48.047Z')}),
+      order({}),
+      order({download_held: true}),
+      // Refunded after downloading: access removed wins over the past downloads.
+      order({download_count: 1, last_downloaded_at: '2026-12-01T00:00:00.000Z', download_revoked: true}),
+      order({download_revoked: null, download_held: null}),
+    ]
+    expect(buildFinanceSummary({}, rows, 0).transactions.map((row) => row.download)).toEqual([
+      {state: 'downloaded', count: 3, lastDownloadedAt: '2026-12-13T18:27:48.047Z'},
+      {state: 'not_downloaded', count: 0, lastDownloadedAt: null},
+      {state: 'held', count: 0, lastDownloadedAt: null},
+      {state: 'revoked', count: 1, lastDownloadedAt: '2026-12-01T00:00:00.000Z'},
+      {state: 'none', count: 0, lastDownloadedAt: null},
+    ])
+  })
 
   it('reconciles gross to commission, recovered processing fees, and artist allocation', () => {
     const rows = [
