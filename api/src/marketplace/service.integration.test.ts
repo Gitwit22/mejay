@@ -29,7 +29,7 @@ import {claimGuestPurchases} from './commerce-service'
 import {claimStorePurchases, downloadGuestFile, recoverGuestAccess} from '../routes/store/commerce'
 import {signVerifiedToken} from '../routes/_auth'
 import {ensurePreviewJobs, wakeConverterIfQueued} from './preview-jobs'
-import {getCatalogAsset} from '../routes/store'
+import {getCatalogAsset, recordCatalogReleaseView} from '../routes/store'
 import {ReleaseChangeRequestService} from './change-request-service'
 import {EditorialStoryService} from '../editorial/story-service'
 import {mediaUploadSchema} from '../editorial/schemas'
@@ -1491,6 +1491,37 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
       await setPayouts(live.provider.id, true)
       expect((await profiles().getOwnerPreview(live.userId, live.artist.id)).visibility).toEqual({public: true, suspended: false, payoutsReady: true, hasLiveRelease: false})
       await expect(store.getAsset(photoId)).resolves.toMatchObject({mimeType: 'image/jpeg'})
+    })
+
+    it('counts release page views once per visitor per half hour, shows them on the artist page, and never counts unlisted releases', async () => {
+      const live = await prepareLiveRelease('Viewed')
+      const slug = (await pool.query<{slug: string}>('SELECT slug FROM artists WHERE id = $1', [live.artist.id])).rows[0].slug
+      // Never-viewed releases read as 0 on the artist page.
+      expect((await profiles().getPublicArtist(slug)).releases).toEqual([expect.objectContaining({id: live.release.id, view_count: 0})])
+
+      const request = (ip: string, releaseId = live.release.id) => ({
+        request: new Request(`https://mejay.app/api/store/releases/${releaseId}/views`, {method: 'POST', headers: {'x-mejay-client-ip': ip}}),
+        env: {DB: new Database(connectionString!, pool) as never},
+        params: {releaseId},
+      })
+      const first = await recordCatalogReleaseView(request('203.0.113.21'))
+      expect(first.status).toBe(201)
+      expect((await first.json() as {data: unknown}).data).toEqual({counted: true, views: 1})
+      // A refresh from the same visitor returns the total without counting.
+      const repeat = await recordCatalogReleaseView(request('203.0.113.21'))
+      expect(repeat.status).toBe(200)
+      expect((await repeat.json() as {data: unknown}).data).toEqual({counted: false, views: 1})
+      expect((await (await recordCatalogReleaseView(request('198.51.100.21'))).json() as {data: unknown}).data).toEqual({counted: true, views: 2})
+      expect((await profiles().getPublicArtist(slug)).releases).toEqual([expect.objectContaining({id: live.release.id, view_count: 2})])
+      expect((await profiles().getOwnerPreview(live.userId, live.artist.id)).releases).toEqual([expect.objectContaining({view_count: 2})])
+
+      // Drafts and unknown ids 404 and leave no counter or rate-limit row behind.
+      const draft = await service.createRelease(live.userId, {title: 'Uncounted Draft', releaseType: 'single', primaryArtistId: live.artist.id}) as {id: string}
+      expect((await recordCatalogReleaseView(request('192.0.2.21', draft.id))).status).toBe(404)
+      expect((await recordCatalogReleaseView(request('192.0.2.21', 'no-such-release'))).status).toBe(404)
+      expect((await recordCatalogReleaseView(request('192.0.2.21', '../../etc'))).status).toBe(404)
+      expect((await pool.query('SELECT 1 FROM marketplace_release_views WHERE release_id = $1', [draft.id])).rowCount).toBe(0)
+      expect((await pool.query(`SELECT 1 FROM auth_ip_rates WHERE ip = '192.0.2.21' AND purpose = 'release_view'`)).rowCount).toBe(0)
     })
 
     it('saves release-page fields and galleries for the owning artist only, exposing them only while the page is public', async () => {

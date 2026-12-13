@@ -4,13 +4,14 @@ import {MemoryRouter, Route, Routes} from 'react-router-dom'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {startStoreCheckout} from '@/lib/marketplaceCommerceApi'
-import {getStoreRelease} from '@/lib/musicStoreApi'
+import {getStoreRelease, recordStoreReleaseView} from '@/lib/musicStoreApi'
 import {usePlanStore} from '@/stores/planStore'
 import {StoreReleasePage} from './MusicStorePage'
 
 vi.mock('@/lib/musicStoreApi', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/musicStoreApi')>(),
   getStoreRelease: vi.fn(),
+  recordStoreReleaseView: vi.fn(),
 }))
 vi.mock('@/lib/marketplaceCommerceApi', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/marketplaceCommerceApi')>(),
@@ -23,6 +24,7 @@ describe('StoreReleasePage song sales', () => {
   beforeEach(() => {
     usePlanStore.setState({authStatus: 'authenticated'})
     vi.mocked(startStoreCheckout).mockResolvedValue(undefined)
+    vi.mocked(recordStoreReleaseView).mockReset().mockResolvedValue(1)
     vi.mocked(getStoreRelease).mockResolvedValue({
       release: {
         id: 'release-1', title: 'Night Drive', release_type: 'ep', genre: 'House', original_release_date: null, published_at: '2026-10-01T00:00:00.000Z',
@@ -47,6 +49,15 @@ describe('StoreReleasePage song sales', () => {
     expect(buySong).toHaveLength(1)
     fireEvent.click(buySong[0])
     await waitFor(() => expect(startStoreCheckout).toHaveBeenCalledWith('song-product'))
+  })
+
+  it('counts one view of the release when its page opens', async () => {
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    const {rerender} = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/app/store/release-1']}><Routes><Route path="/app/store/:releaseId" element={<StoreReleasePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByText('Getaway')).toBeInTheDocument()
+    await waitFor(() => expect(recordStoreReleaseView).toHaveBeenCalledWith('release-1'))
+    rerender(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/app/store/release-1']}><Routes><Route path="/app/store/:releaseId" element={<StoreReleasePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect(recordStoreReleaseView).toHaveBeenCalledTimes(1)
   })
 
   it('links to the artist page and shares the release link', async () => {

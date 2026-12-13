@@ -194,6 +194,44 @@ export class StoreService {
     ).bind(crypto.randomUUID(), preview.release_id, preview.track_id, preview.id, userId).run()
   }
 
+  /**
+   * The current page-view total of a listed release, without counting a view. Throws not_found
+   * for anything the store does not list (drafts, removed releases), so unlisted pages never count.
+   */
+  async releaseViewCount(releaseId: string): Promise<number> {
+    const row = await this.database.prepare(
+      `SELECT COALESCE(views.view_count, 0) AS view_count
+       FROM releases r LEFT JOIN marketplace_release_views views ON views.release_id = r.id
+       WHERE r.id = ?1 AND ${STORE_LISTED_RELEASE_SQL}`,
+    ).bind(releaseId).first<{view_count: number | string}>()
+    if (!row) throw new MarketplaceError(404, 'not_found', 'Catalog release was not found')
+    return Number(row.view_count)
+  }
+
+  /** Counts one view of a listed release's page and returns the new total (one atomic upsert). */
+  async recordReleaseView(releaseId: string): Promise<number> {
+    const row = await this.database.prepare(
+      `INSERT INTO marketplace_release_views (release_id, view_count)
+       SELECT r.id, 1 FROM releases r WHERE r.id = ?1 AND ${STORE_LISTED_RELEASE_SQL}
+       ON CONFLICT (release_id) DO UPDATE
+         SET view_count = marketplace_release_views.view_count + 1, updated_at = CURRENT_TIMESTAMP
+       RETURNING view_count`,
+    ).bind(releaseId).first<{view_count: number | string}>()
+    if (!row) throw new MarketplaceError(404, 'not_found', 'Catalog release was not found')
+    return Number(row.view_count)
+  }
+
+  /** Page-view totals of one artist's primary releases, keyed by release id (releases never viewed are absent). */
+  async artistReleaseViewCounts(artistId: string): Promise<Map<string, number>> {
+    const {results} = await this.database.prepare(
+      `SELECT views.release_id, views.view_count
+       FROM marketplace_release_views views
+       JOIN release_artists credit ON credit.release_id = views.release_id AND credit.is_primary = TRUE
+       WHERE credit.artist_id = ?1`,
+    ).bind(artistId).all<{release_id: string; view_count: number | string}>()
+    return new Map(results.map((row) => [row.release_id, Number(row.view_count)]))
+  }
+
   async getAsset(assetId: string): Promise<StoreAsset> {
     const asset = await this.database.prepare(
       // Only public kinds: release artwork and audio previews of LIVE releases, and profile imagery

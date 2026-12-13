@@ -24,6 +24,8 @@ export type StoreRelease = {
   availability?: 'available' | 'preorder'
   release_at?: string | null
   release_timezone?: string | null
+  /** Times the release's page was opened; sent with artist pages only. */
+  view_count?: number
 }
 
 export type StoreTrack = {
@@ -107,6 +109,13 @@ export function artistPreviewImageUrl(artistId: string, assetId: string | null |
 
 export function getStoreRelease(releaseId: string): Promise<StoreReleaseDetail> {
   return request(`/api/store/releases/${encodeURIComponent(releaseId)}`)
+}
+
+/** Counts this visitor opening a release page; repeat visits within 30 minutes return the total without counting. */
+export async function recordStoreReleaseView(releaseId: string): Promise<number | null> {
+  const response = await apiFetch(`/api/store/releases/${encodeURIComponent(releaseId)}/views`, {method: 'POST', headers: {'content-type': 'application/json'}, body: '{}'})
+  const payload = await response.json().catch(() => null) as Envelope<{views: number}> | null
+  return payload && 'data' in payload ? payload.data.views : null
 }
 
 export async function recordStorePreview(assetId: string): Promise<void> {

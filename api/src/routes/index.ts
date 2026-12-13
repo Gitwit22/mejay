@@ -49,7 +49,7 @@ import {
 import {commandProvider as marketplaceAdminCommandProvider, commandRelease as marketplaceAdminCommandRelease, getOverview as marketplaceAdminOverview, recordSplitDispute, replaceDiscoveryFeatures, retryProviderPayouts, getFinanceSummary as marketplaceAdminFinance, exportFinance as marketplaceAdminFinanceExport, getFinanceOrder as marketplaceAdminFinanceOrder, getReleaseReview as marketplaceAdminReleaseReview, getReviewAsset as marketplaceAdminReviewAsset, listChangeRequests, getChangeRequestReview, commandChangeRequest, createOrderDownloadLink, changeOrderBuyerEmail, lookupCustomer, setCustomerFullAccess, listDiscountCodes, createDiscountCode, updateDiscountCode} from './marketplace-admin'
 import {createIndustryReportingBatch, createIndustryReportingCorrection, exportIndustryReportingBatch, getIndustryReporting, resolveIndustryReportingBatch, submitIndustryReportingBatch, validateIndustryReporting} from './marketplace-admin/reporting'
 import {onRequest as stripeWebhook} from './stripe-webhook'
-import {getCatalogAsset, getCatalogRelease, getCatalogShareImage, getPublicArtist, listCatalog, recordCatalogPreview} from './store'
+import {getCatalogAsset, getCatalogRelease, getCatalogShareImage, getPublicArtist, listCatalog, recordCatalogPreview, recordCatalogReleaseView} from './store'
 import {createConnectDashboard, createConnectOnboarding, getConnectStatus} from './marketplace/connect'
 import {getProviderReporting, getRecipientEarnings} from './marketplace/reporting'
 import {getPricingPolicy} from './marketplace/pricing'
@@ -88,6 +88,7 @@ export const routes: Array<{method: string; path: string; handler: RouteHandler}
   {method: 'post', path: '/api/stories/:slug/views', handler: recordStoryView},
   {method: 'get', path: '/api/store/releases', handler: listCatalog},
   {method: 'get', path: '/api/store/releases/:releaseId', handler: getCatalogRelease},
+  {method: 'post', path: '/api/store/releases/:releaseId/views', handler: recordCatalogReleaseView},
   {method: 'get', path: '/api/store/artists/:slug', handler: getPublicArtist},
   {method: 'get', path: '/api/store/assets/:assetId', handler: getCatalogAsset},
   {method: 'get', path: '/api/store/assets/:assetId/share-image', handler: getCatalogShareImage},

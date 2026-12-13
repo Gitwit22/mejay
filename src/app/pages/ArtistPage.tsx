@@ -1,10 +1,11 @@
 import {useEffect, useState, type CSSProperties, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {ArrowLeft, BadgeCheck, ExternalLink, Mail, MapPin, Pause, Play, ShoppingBag} from 'lucide-react'
+import {ArrowLeft, BadgeCheck, ExternalLink, Eye, Mail, MapPin, Pause, Play, ShoppingBag} from 'lucide-react'
 import {Link, useParams} from 'react-router-dom'
 
 import {Cover, PreorderBadge, ProductCard, PurchaseButton, StoreError, StoreLoading} from '@/app/pages/MusicStorePage'
 import {isPreorder} from '@/lib/releaseTime'
+import {formatViewCount} from '@/lib/viewCount'
 import {Button} from '@/components/ui/button'
 import {Dialog, DialogContent, DialogTitle} from '@/components/ui/dialog'
 import {usePreview} from '@/hooks/useStorePreview'
@@ -134,6 +135,7 @@ export function ArtistPageView({artist, releases, imageUrl, topBar}: {
   const visiblePhotos = showAllPhotos ? gallery : gallery.slice(0, GALLERY_PREVIEW_COUNT)
   const hiddenPhotoCount = gallery.length - GALLERY_PREVIEW_COUNT
   const playing = featured ? preview.playingId === featured.id : false
+  const featuredViews = formatViewCount(featured?.view_count)
   const style = {'--artist-accent': accent, '--artist-accent-foreground': accentText} as CSSProperties
 
   return <div className="min-h-screen bg-[#0a0a0b] text-zinc-100" style={style}>
@@ -195,6 +197,7 @@ export function ArtistPageView({artist, releases, imageUrl, topBar}: {
               {releaseTypeLabel(featured.release_type)}{featured.genre ? ` · ${featured.genre}` : ''}{formatDate(featured.original_release_date || featured.published_at) ? ` · ${formatDate(featured.original_release_date || featured.published_at)}` : ''}
               {` · ${featured.track_count} ${featured.track_count === 1 ? 'track' : 'tracks'}`}
             </p>
+            {featuredViews && <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-zinc-400"><Eye aria-hidden="true" className="h-4 w-4" />{featuredViews}</p>}
             <PreorderBadge release={featured} className="mt-3 text-sm" />
             <p className="mt-4 text-3xl font-bold sm:mt-6">{formatPrice(featured.amount_minor, featured.currency)}</p>
             <div className="mt-5 flex flex-wrap gap-3">
@@ -207,7 +210,7 @@ export function ArtistPageView({artist, releases, imageUrl, topBar}: {
 
       {catalog.length > 0 && <section aria-labelledby="catalog-heading">
         <SectionHeading id="catalog-heading" accent={accent} eyebrow="Music" title={`More from ${artist.name}`} />
-        <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4">{catalog.map((release) => <ProductCard key={release.id} release={release} preview={preview} featured={false} />)}</div>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4">{catalog.map((release) => <ProductCard key={release.id} release={release} preview={preview} featured={false} viewCount={release.view_count} />)}</div>
       </section>}
 
       {artist.bio && <section aria-labelledby="story-heading" className="grid gap-10 lg:grid-cols-[minmax(260px,420px)_1fr] lg:items-center">

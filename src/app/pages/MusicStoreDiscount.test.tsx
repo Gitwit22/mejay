@@ -11,6 +11,7 @@ import {StoreReleasePage} from './MusicStorePage'
 vi.mock('@/lib/musicStoreApi', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/musicStoreApi')>(),
   getStoreRelease: vi.fn(),
+  recordStoreReleaseView: vi.fn().mockResolvedValue(null),
 }))
 vi.mock('@/lib/marketplaceCommerceApi', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/marketplaceCommerceApi')>(),
