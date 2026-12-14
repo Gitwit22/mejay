@@ -1,7 +1,8 @@
 import {MarketplaceError} from './service'
 import {isMarketplaceStorageKey} from './storage-keys'
 import {artistPubliclyVisibleSql} from './artist-visibility'
-import {formatArtistCredit, parseCredits, releaseCreditsJsonSql} from './artist-credit'
+import {formatArtistCredit, parseCredits, releaseCreditsJsonSql, trackArtistCredit} from './artist-credit'
+import {downloadAssetSql} from './download-asset'
 
 type Statement = {
   bind: (...values: unknown[]) => Statement
@@ -149,12 +150,24 @@ export class StoreService {
     ).bind(releaseId).first<Record<string, unknown>>().then((row) => row && withArtistCredit(row))
     if (!release) throw new MarketplaceError(404, 'not_found', 'Catalog release was not found')
 
-    const {results: tracks} = await this.database.prepare(
+    const {results: trackRows} = await this.database.prepare(
       `SELECT t.id, t.title, t.version_title, t.disc_number, t.track_number,
-        t.duration_ms, t.explicit, CASE WHEN ${PREVIEW_PLAYABLE_SQL} THEN preview.id END AS preview_asset_id,
-        song.product_id, song.amount_minor, song.currency
+        -- The artist's entered length, else the length MeJay measured from the song's current audio.
+        COALESCE(t.duration_ms, CASE WHEN delivered.metadata->>'durationMs' ~ '^[0-9]{1,9}$'
+          THEN (delivered.metadata->>'durationMs')::integer END) AS duration_ms,
+        t.explicit, CASE WHEN ${PREVIEW_PLAYABLE_SQL} THEN preview.id END AS preview_asset_id,
+        song.product_id, song.amount_minor, song.currency,
+        -- Credit inputs, combined by trackArtistCredit exactly as the buyer's MP3 tags are.
+        (SELECT COALESCE(ra.credited_name, a.name) FROM release_artists ra JOIN artists a ON a.id = ra.artist_id
+          WHERE ra.release_id = r.id AND ra.is_primary = TRUE ORDER BY a.name LIMIT 1) AS release_artist,
+        (SELECT COALESCE(ta.credited_name, a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND ta.is_primary = TRUE ORDER BY a.name LIMIT 1) AS track_artist,
+        (SELECT array_agg(COALESCE(ta.credited_name, a.name) ORDER BY a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND ta.role = 'featured') AS featured_artists,
+        ${releaseCreditsJsonSql('r')} AS release_credits
        FROM tracks t
        JOIN releases r ON r.id = t.release_id AND ${STORE_LISTED_RELEASE_SQL}
+       LEFT JOIN LATERAL (${downloadAssetSql('t.id')}) delivered ON TRUE
        LEFT JOIN LATERAL (
          SELECT asset.id FROM marketplace_assets asset
          WHERE asset.track_id = t.id AND asset.kind = 'audio_preview' AND asset.processing_status = 'ready'
@@ -171,7 +184,11 @@ export class StoreService {
        ) song ON TRUE
        WHERE t.release_id = ?1
        ORDER BY t.disc_number, t.track_number`,
-    ).bind(releaseId).all()
+    ).bind(releaseId).all<Record<string, unknown> & {release_artist: string | null; track_artist: string | null; featured_artists: string[] | null; release_credits: unknown}>()
+    const tracks = trackRows.map(({release_artist: releaseArtist, track_artist: trackArtist, featured_artists: featured, release_credits: credits, ...track}) => ({
+      ...track,
+      artist_credit: trackArtistCredit({releaseArtist, trackArtist, releaseCredits: parseCredits(credits), trackFeatured: featured}).artist,
+    }))
     return {release, tracks}
   }
 

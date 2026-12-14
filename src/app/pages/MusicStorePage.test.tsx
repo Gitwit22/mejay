@@ -51,6 +51,38 @@ describe('StoreReleasePage song sales', () => {
     await waitFor(() => expect(startStoreCheckout).toHaveBeenCalledWith('song-product'))
   })
 
+  it('puts the preview above Purchase on a single and lists the song with its artist and full length', async () => {
+    vi.mocked(getStoreRelease).mockResolvedValue({
+      release: {
+        id: 'release-1', title: 'MIA', release_type: 'single', genre: 'Hip-Hop/Rap', original_release_date: null, published_at: '2026-11-13T00:00:00.000Z',
+        artist_id: 'artist-1', artist_name: 'John Blaze', artist_slug: 'john-blaze', artist_credit: 'John Blaze feat. Boldy James', artwork_asset_id: null,
+        product_id: 'release-product', amount_minor: 300, currency: 'USD', purchase_available: true, track_count: 1, preview_asset_id: null,
+        version_title: null, subgenre: null, label_name: null,
+      },
+      tracks: [{...baseTrack, id: 'track-mia', title: 'MIA', track_number: 1, duration_ms: 221_623, explicit: true, preview_asset_id: 'preview-mia', artist_credit: 'John Blaze feat. Boldy James'}],
+    })
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/app/store/release-1']}><Routes><Route path="/app/store/:releaseId" element={<StoreReleasePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    const previewButton = await screen.findByRole('button', {name: 'Preview'})
+    const purchase = screen.getByRole('button', {name: 'Purchase'})
+    expect(previewButton.compareDocumentPosition(purchase) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The song's row: its artist and full length, with the preview moved up out of it.
+    expect(screen.getAllByText('John Blaze feat. Boldy James').length).toBeGreaterThan(0)
+    expect(screen.getByText('3:41')).toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Play MIA'})).not.toBeInTheDocument()
+  })
+
+  it('keeps a play button on every song of a longer release, and falls back to the release credit', async () => {
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/app/store/release-1']}><Routes><Route path="/app/store/:releaseId" element={<StoreReleasePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByRole('button', {name: 'Play Getaway'})).toBeInTheDocument()
+    expect(screen.getByRole('button', {name: 'Play Interlude'})).toBeInTheDocument()
+    expect(screen.getByRole('button', {name: 'Preview'})).toBeInTheDocument()
+    // Older API responses carry no per-song credit: each row shows the release's.
+    expect(screen.getAllByText('Example Artist')).toHaveLength(3)
+    expect(screen.getAllByText('3:00')).toHaveLength(2)
+  })
+
   it('counts one view of the release when its page opens', async () => {
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
     const {rerender} = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/app/store/release-1']}><Routes><Route path="/app/store/:releaseId" element={<StoreReleasePage />} /></Routes></MemoryRouter></QueryClientProvider>)
