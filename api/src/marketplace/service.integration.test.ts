@@ -2762,7 +2762,7 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
       return (await stories().finalizeUpload(adminUserId, started.media.id, imageBucket(size.width, size.height) as never) as {id: string}).id
     }
 
-    type AdminStory = {id: string; slug: string; version: number; status: string; featured: boolean; publishProblems: string[]}
+    type AdminStory = {id: string; slug: string; version: number; status: string; featured: boolean; publishProblems: string[]; appearance?: unknown; content?: unknown}
     const baseInput = (story: AdminStory, overrides: Record<string, unknown> = {}) => ({
       expectedVersion: story.version, template: 'headliner' as const, title: 'Detroit Has Something to Say', slug: story.slug,
       teaser: 'Inside the studios pushing Detroit forward.', authorName: 'MeJay Editorial', category: 'Stories', tags: ['detroit'],
