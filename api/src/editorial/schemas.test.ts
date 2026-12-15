@@ -28,6 +28,19 @@ describe('editorial content validation', () => {
     expect(updateStorySchema.parse(base).appearance).toEqual({palette: 'ink', overlay: 55, coverFocal: {x: 50, y: 50}})
   })
 
+  it('accepts readable custom colours and refuses unreadable or malformed ones', () => {
+    const custom = (colors: unknown) => updateStorySchema.safeParse({...base, appearance: {palette: 'custom', colors}})
+    const parsed = custom({background: '#1B1B3A', text: '#F5F5F5', accent: '#FFB000'})
+    expect(parsed.success && parsed.data.appearance).toEqual({palette: 'custom', overlay: 55, coverFocal: {x: 50, y: 50}, colors: {background: '#1b1b3a', text: '#f5f5f5', accent: '#ffb000'}})
+    expect(custom(undefined).success).toBe(false)
+    expect(custom({background: '#ffffff', text: '#eeeeee', accent: '#6d28d9'}).success).toBe(false)
+    expect(custom({background: '#000000', text: '#ffffff', accent: '#111111'}).success).toBe(false)
+    expect(custom({background: 'red', text: '#ffffff', accent: '#ffb000'}).success).toBe(false)
+    expect(custom({background: '#000000', text: '#ffffff', accent: '#ffb000', extra: '#000000'}).success).toBe(false)
+    // Kept, unchecked, while a preset is chosen, so switching back to custom restores them.
+    expect(updateStorySchema.safeParse({...base, appearance: {palette: 'paper', colors: {background: '#ffffff', text: '#eeeeee', accent: '#eeeeee'}}}).success).toBe(true)
+  })
+
   it('makes readable slugs and validates edited ones', () => {
     expect(slugify('Détroit Has Something  to Say!')).toBe('detroit-has-something-to-say')
     expect(slugify('***')).toBe('story')

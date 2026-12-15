@@ -94,3 +94,27 @@ describe('StoryRenderer', () => {
   })
 })
 
+describe('StoryRenderer custom colours', () => {
+  const background = {id: 'b1', url: '/api/stories/media/b1', width: 1600, height: 900, altText: '', caption: null, credit: null}
+
+  it('paints the page with the chosen colours and keeps a background photo on a dark page', () => {
+    const {container} = render$(story({background, appearance: {palette: 'custom', overlay: 50, coverFocal: {x: 50, y: 50}, colors: {background: '#0b1d3a', text: '#f1f5f9', accent: '#fbbf24'}}}))
+    const article = container.querySelector('article')!
+    expect(article.style.getPropertyValue('--story-bg')).toBe('#0b1d3a')
+    expect(article.style.getPropertyValue('--story-accent')).toBe('#fbbf24')
+    expect(article.className).toContain('bg-[color:var(--story-bg)]')
+    expect(container.querySelector('img[src$="/api/stories/media/b1"]')).not.toBeNull()
+  })
+
+  it('hides the background photo on a light custom page, and falls back to readable text for unreadable colours', () => {
+    const {container} = render$(story({background, appearance: {palette: 'custom', overlay: 50, coverFocal: {x: 50, y: 50}, colors: {background: '#ffffff', text: '#f5f5f5', accent: '#fafafa'}}}))
+    const article = container.querySelector('article')!
+    expect(article.style.getPropertyValue('--story-text')).toBe('#0a0a0b')
+    expect(container.querySelector('img[src$="/api/stories/media/b1"]')).toBeNull()
+  })
+
+  it('uses the default colours when custom colours are missing', () => {
+    const {container} = render$(story({appearance: {palette: 'custom', overlay: 50, coverFocal: {x: 50, y: 50}}}))
+    expect(container.querySelector('article')!.className).toContain('bg-[#0a0a0b]')
+  })
+})

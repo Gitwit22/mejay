@@ -135,7 +135,13 @@ export async function uploadStoryImage(storyId: string, role: MediaRole, file: F
   const started = await request<{media: {id: string}; upload: {url: string; headers: Record<string, string>}}>(`${base}/${encodeURIComponent(storyId)}/media`, jsonInit('POST', {
     role, fileName: file.name, mimeType: file.type, byteSize: file.size, ...size,
   }))
-  const response = await fetch(started.upload.url, {method: 'PUT', headers: started.upload.headers, body: file})
+  let response: Response
+  try {
+    response = await fetch(started.upload.url, {method: 'PUT', headers: started.upload.headers, body: file})
+  } catch {
+    // The browser hides the reason (offline, blocked by storage CORS, or cut off); say what happened instead of "Failed to fetch".
+    throw new StoryApiError('The photo could not reach storage. Check your connection and try again.', 'upload_failed')
+  }
   if (!response.ok) throw new StoryApiError(`The upload did not finish (${response.status}). Try again.`, 'upload_failed')
   return request(`${base}/media/${encodeURIComponent(started.media.id)}/finalize`, {method: 'POST'})
 }

@@ -1,5 +1,7 @@
 import {z} from 'zod'
 
+import {contrastRatio, HEX_COLOR, MIN_ACCENT_CONTRAST, MIN_TEXT_CONTRAST} from './colors'
+
 /**
  * Editorial story input. Article text is stored as structured blocks, never HTML. Inline
  * formatting is limited to **bold**, *italic* and [text](https://link); links must be http(s).
@@ -8,7 +10,8 @@ import {z} from 'zod'
 
 export const STORY_TEMPLATES = ['headliner', 'artist_spotlight', 'release_drop'] as const
 export type StoryTemplate = typeof STORY_TEMPLATES[number]
-export const STORY_PALETTES = ['ink', 'midnight', 'violet', 'teal', 'paper'] as const
+/** Preset colour schemes, plus 'custom', which uses `appearance.colors`. */
+export const STORY_PALETTES = ['ink', 'midnight', 'violet', 'teal', 'paper', 'custom'] as const
 export const STORY_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
 export const MEDIA_ROLES = ['cover', 'background', 'gallery', 'inline'] as const
 export type MediaRole = typeof MEDIA_ROLES[number]
@@ -45,13 +48,33 @@ export const contentBlockSchema = z.discriminatedUnion('type', [
 ])
 export type ContentBlock = z.infer<typeof contentBlockSchema>
 
+const hexColor = z.string().trim().regex(HEX_COLOR, 'Colours must be hex values like #1a2b3c').transform((value) => value.toLowerCase())
+
+export const storyColorsSchema = z.object({background: hexColor, text: hexColor, accent: hexColor}).strict()
+export type StoryColors = z.infer<typeof storyColorsSchema>
+
 export const appearanceSchema = z.object({
   palette: z.enum(STORY_PALETTES).default('ink'),
   /** Darkening over a background image, percent. */
   overlay: z.number().int().min(0).max(90).default(55),
   /** Cover focal point (percent), used as object-position so the crop keeps the subject. */
   coverFocal: z.object({x: z.number().min(0).max(100), y: z.number().min(0).max(100)}).default({x: 50, y: 50}),
-}).strict()
+  /** Custom colours: used when palette is 'custom', kept otherwise so switching back restores them. */
+  colors: storyColorsSchema.optional(),
+}).strict().superRefine((value, context) => {
+  if (value.palette !== 'custom') return
+  if (!value.colors) {
+    context.addIssue({code: z.ZodIssueCode.custom, path: ['colors'], message: 'Choose the custom colours'})
+    return
+  }
+  // Custom colours are free to choose but must stay readable.
+  if (contrastRatio(value.colors.text, value.colors.background) < MIN_TEXT_CONTRAST) {
+    context.addIssue({code: z.ZodIssueCode.custom, path: ['colors', 'text'], message: 'The text colour is too hard to read on that background'})
+  }
+  if (contrastRatio(value.colors.accent, value.colors.background) < MIN_ACCENT_CONTRAST) {
+    context.addIssue({code: z.ZodIssueCode.custom, path: ['colors', 'accent'], message: 'The accent colour is too hard to see on that background'})
+  }
+})
 export type StoryAppearance = z.infer<typeof appearanceSchema>
 
 /** A background image never goes below this overlay, so text on top stays readable. */
