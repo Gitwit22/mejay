@@ -32,7 +32,7 @@ import {ensurePreviewJobs, wakeConverterIfQueued} from './preview-jobs'
 import {getCatalogAsset, recordCatalogReleaseView} from '../routes/store'
 import {ReleaseChangeRequestService} from './change-request-service'
 import {EditorialStoryService} from '../editorial/story-service'
-import {mediaUploadSchema} from '../editorial/schemas'
+import {mediaUploadSchema, updateStorySchema} from '../editorial/schemas'
 import {recordStoryView} from '../routes/stories'
 import {DiscoveryService} from './discovery-service'
 import {createDiscountCodeSchema, DiscountCodeAdminService, quoteDiscount} from './discount-codes'
@@ -2779,6 +2779,30 @@ describeWithDatabase('marketplace PostgreSQL flow', () => {
 
     beforeAll(async () => {
       await pool.query('DELETE FROM editorial_stories')
+    })
+
+    it('saves custom colours and editor-written content, and serves them on the published story', async () => {
+      const created = await stories().create(adminUserId, {template: 'headliner', title: 'Custom Colours'}) as AdminStory
+      const coverId = await uploadImage(created.id, 'cover')
+      const inlineId = await uploadImage(created.id, 'inline', {width: 900, height: 700})
+      const colors = {background: '#0B1D3A', text: '#F1F5F9', accent: '#FBBF24'}
+      const content = [
+        {type: 'paragraph', text: 'Opening with **bold** and a [link](https://example.com/).\nWHAT COMES NEXT\nSecond line.'},
+        {type: 'image', mediaId: inlineId},
+        {type: 'quote', text: 'Say it loud.', attribution: 'John Blaze'},
+      ]
+      const input = updateStorySchema.parse(baseInput(created, {
+        coverMediaId: coverId, content, appearance: {palette: 'custom', overlay: 50, coverFocal: {x: 50, y: 50}, colors},
+        media: [{mediaId: coverId, altText: 'Producer at a mixing desk'}, {mediaId: inlineId, altText: 'Crowd at the show'}],
+      }))
+      const saved = await stories().update(adminUserId, created.id, input) as AdminStory
+      expect(saved.appearance).toEqual({palette: 'custom', overlay: 50, coverFocal: {x: 50, y: 50}, colors: {background: '#0b1d3a', text: '#f1f5f9', accent: '#fbbf24'}})
+      expect(saved.content).toEqual(content)
+      const published = await stories().command(adminUserId, created.id, {action: 'publish', expectedVersion: saved.version}) as AdminStory
+      const view = await stories().getPublished(published.slug) as {appearance: unknown; inlineMedia: Record<string, unknown>}
+      expect(view.appearance).toEqual(saved.appearance)
+      expect(Object.keys(view.inlineMedia)).toEqual([inlineId])
+      expect(() => updateStorySchema.parse(baseInput(saved, {appearance: {palette: 'custom', overlay: 50, coverFocal: {x: 50, y: 50}, colors: {...colors, text: '#0C1E3B'}}}))).toThrow(/too hard to read/)
     })
 
     it('lets only marketplace admins create and change stories', async () => {

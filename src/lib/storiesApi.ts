@@ -2,7 +2,9 @@ import {apiFetch, apiUrl} from './api'
 import type {StoreReleaseDetail} from './musicStoreApi'
 
 export type StoryTemplate = 'headliner' | 'artist_spotlight' | 'release_drop'
-export type StoryPalette = 'ink' | 'midnight' | 'violet' | 'teal' | 'paper'
+export type StoryPalette = 'ink' | 'midnight' | 'violet' | 'teal' | 'paper' | 'custom'
+/** Hex colours (#rrggbb) for the 'custom' palette. */
+export type StoryColors = {background: string; text: string; accent: string}
 
 export type StoryBlock =
   | {type: 'paragraph'; text: string}
@@ -11,7 +13,7 @@ export type StoryBlock =
   | {type: 'quote'; text: string; attribution?: string}
   | {type: 'image'; mediaId: string}
 
-export type StoryAppearance = {palette: StoryPalette; overlay: number; coverFocal: {x: number; y: number}}
+export type StoryAppearance = {palette: StoryPalette; overlay: number; coverFocal: {x: number; y: number}; colors?: StoryColors}
 
 /** An image as the renderer needs it. `url` is an API path; resolve it with `apiUrl`. */
 export type StoryMedia = {id: string; url: string; width: number; height: number; altText: string; caption: string | null; credit: string | null}

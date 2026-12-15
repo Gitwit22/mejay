@@ -1,10 +1,10 @@
-import {useEffect, useMemo, useState} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useState} from 'react'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import {AlertTriangle, ArrowLeft, Check, ExternalLink, Monitor, Smartphone} from 'lucide-react'
 import {Link, useNavigate, useParams, useSearchParams} from 'react-router-dom'
 
 import {PreviewFrame} from '@/app/components/admin/stories/PreviewFrame'
-import {StoryContentEditor} from '@/app/components/admin/stories/StoryContentEditor'
+import {StoryColorFields} from '@/app/components/admin/stories/StoryColorFields'
 import {FocalPointPicker, GalleryEditor, ImageSlot, InlinePhotoText, type MediaText} from '@/app/components/admin/stories/StoryMediaFields'
 import {StoryRenderer} from '@/app/components/stories/StoryRenderer'
 import {Button} from '@/components/ui/button'
@@ -19,7 +19,11 @@ import {
   StoryApiError, type AdminStory, type AdminStoryMedia, type MediaRole, type StoryCommandAction, type StoryLinkOption,
 } from '@/lib/storiesAdminApi'
 import {draftFromStory, TEMPLATE_INFO, toStoryView, toUpdateInput, type StoryDraft} from '@/lib/storyDraft'
-import type {StoryPalette, StoryTemplate} from '@/lib/storiesApi'
+import type {StoryAppearance, StoryColors, StoryPalette, StoryTemplate} from '@/lib/storiesApi'
+import {customTheme, validColors} from '@/lib/storyColors'
+
+// The rich text editor is only needed on the Publishing Desk, so it loads in its own chunk.
+const RichArticleEditor = lazy(() => import('@/app/components/admin/stories/RichArticleEditor').then((module) => ({default: module.RichArticleEditor})))
 
 const STEPS = [
   {id: 'template', label: 'Choose template'},
@@ -29,12 +33,13 @@ const STEPS = [
 ] as const
 type StepId = typeof STEPS[number]['id']
 
-const PALETTES: Array<{id: StoryPalette; label: string; swatch: string}> = [
-  {id: 'ink', label: 'MeJay ink', swatch: 'bg-[#0a0a0b] ring-emerald-400'},
-  {id: 'midnight', label: 'Midnight', swatch: 'bg-[#0a0f1f] ring-sky-300'},
-  {id: 'violet', label: 'Violet', swatch: 'bg-[#110a1c] ring-fuchsia-400'},
-  {id: 'teal', label: 'Teal', swatch: 'bg-[#071618] ring-cyan-300'},
-  {id: 'paper', label: 'Paper (light)', swatch: 'bg-white ring-violet-700'},
+/** Presets, and the custom colours each one starts from when "Custom colours" is picked. */
+const PALETTES: Array<{id: Exclude<StoryPalette, 'custom'>; label: string; swatch: string; colors: StoryColors}> = [
+  {id: 'ink', label: 'MeJay ink', swatch: 'bg-[#0a0a0b] ring-emerald-400', colors: {background: '#0a0a0b', text: '#f4f4f5', accent: '#34d399'}},
+  {id: 'midnight', label: 'Midnight', swatch: 'bg-[#0a0f1f] ring-sky-300', colors: {background: '#0a0f1f', text: '#f1f5f9', accent: '#7dd3fc'}},
+  {id: 'violet', label: 'Violet', swatch: 'bg-[#110a1c] ring-fuchsia-400', colors: {background: '#110a1c', text: '#f4f4f5', accent: '#e879f9'}},
+  {id: 'teal', label: 'Teal', swatch: 'bg-[#071618] ring-cyan-300', colors: {background: '#071618', text: '#f4f4f5', accent: '#67e8f9'}},
+  {id: 'paper', label: 'Paper (light)', swatch: 'bg-white ring-violet-700', colors: {background: '#ffffff', text: '#18181b', accent: '#6d28d9'}},
 ]
 const EMPTY_TEXT: MediaText = {altText: '', caption: '', credit: ''}
 const MIN_OVERLAY_WITH_BACKGROUND = 35
@@ -107,11 +112,13 @@ function StoryEditor({storyId}: {storyId: string}) {
   const [problem, setProblem] = useState<StoryApiError | null>(null)
   const [uploading, setUploading] = useState<MediaRole | null>(null)
   const [uploadError, setUploadError] = useState<{role: MediaRole; message: string} | null>(null)
+  // Bumped whenever the draft is replaced from the server, so the article editor reopens with it.
+  const [draftGeneration, setDraftGeneration] = useState(0)
 
   const adopt = (next: AdminStory, resetDraft: boolean) => {
     setStory(next)
     const nextDraft = resetDraft ? draftFromStory(next) : null
-    if (nextDraft) setDraft(nextDraft)
+    if (nextDraft) { setDraft(nextDraft); setDraftGeneration((value) => value + 1) }
     setSavedJson(JSON.stringify(toUpdateInput(nextDraft ?? draft!, 0, next.media)))
   }
 
@@ -258,15 +265,19 @@ function StoryEditor({storyId}: {storyId: string}) {
           <Field id="story-slug" label="Link" hint={story.published_at ? 'Locked after publishing so links keep working.' : `mejayapp.com/stories/${draft.slug || '…'}: short words read best when shared; avoid numbers.`}>
             <Input id="story-slug" maxLength={80} value={draft.slug} disabled={Boolean(story.published_at)} onChange={(event) => set({slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-')})} />
           </Field>
+        </div>
+        <section aria-labelledby="story-body-label" className="space-y-2"><h2 id="story-body-label" className="font-semibold">Article</h2>
+          <Suspense fallback={<p className="rounded-md border border-white/10 p-4 text-sm text-zinc-500">Loading the editor…</p>}>
+            <RichArticleEditor key={draftGeneration} blocks={draft.content} onChange={(content) => set({content})} inlineImages={inlineImages} onUploadInline={(file) => upload('inline', file)} uploading={uploading === 'inline'} />
+          </Suspense>
+          {uploadError?.role === 'inline' && <p role="alert" className="text-sm text-red-300">{uploadError.message}</p>}
+        </section>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field id="story-teaser" label="Teaser" hint="One or two sentences for story cards." className="sm:col-span-2"><Textarea id="story-teaser" rows={2} maxLength={400} value={draft.teaser} onChange={(event) => set({teaser: event.target.value})} /></Field>
           <Field id="story-author" label="Author"><Input id="story-author" maxLength={120} placeholder="MeJay Editorial" value={draft.authorName} onChange={(event) => set({authorName: event.target.value})} /></Field>
           <Field id="story-category" label="Category"><Input id="story-category" maxLength={60} placeholder="Stories, Interview, New Music…" value={draft.category} onChange={(event) => set({category: event.target.value})} /></Field>
           <Field id="story-tags" label="Tags (optional)" hint="Separate with commas." className="sm:col-span-2"><Input id="story-tags" value={draft.tags} onChange={(event) => set({tags: event.target.value})} /></Field>
         </div>
-        <section aria-labelledby="story-body-label" className="space-y-2"><h2 id="story-body-label" className="font-semibold">Article</h2>
-          <StoryContentEditor blocks={draft.content} onChange={(content) => set({content})} inlineImages={inlineImages} onUploadInline={(file) => upload('inline', file)} uploading={uploading === 'inline'} />
-          {uploadError?.role === 'inline' && <p role="alert" className="text-sm text-red-300">{uploadError.message}</p>}
-        </section>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="story-quote" label="Highlighted quote (optional)" hint="Just the words. The page adds the quote marks, and the name comes from Quote attribution." className="sm:col-span-2"><Textarea id="story-quote" rows={2} maxLength={600} value={draft.quoteText} onChange={(event) => set({quoteText: event.target.value})} /></Field>
           <Field id="story-quote-by" label="Quote attribution"><Input id="story-quote-by" maxLength={120} value={draft.quoteAttribution} onChange={(event) => set({quoteAttribution: event.target.value})} /></Field>
@@ -296,11 +307,18 @@ function StoryEditor({storyId}: {storyId: string}) {
           <div role="radiogroup" aria-label="Story colours" className="flex flex-wrap gap-3">{PALETTES.map((palette) => <button key={palette.id} type="button" role="radio" aria-checked={draft.appearance.palette === palette.id} onClick={() => set({appearance: {...draft.appearance, palette: palette.id}})}
             className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 ${draft.appearance.palette === palette.id ? 'border-emerald-400' : 'border-white/10'}`}>
             <span aria-hidden="true" className={`h-5 w-5 rounded-full ring-2 ${palette.swatch}`} />{palette.label}{draft.appearance.palette === palette.id && <Check className="h-3.5 w-3.5 text-emerald-300" />}
-          </button>)}</div>
-          <p className="text-xs text-zinc-500">Colours are preset so text always stays readable.</p>
+          </button>)}
+          <button type="button" role="radio" aria-checked={draft.appearance.palette === 'custom'}
+            onClick={() => set({appearance: {...draft.appearance, palette: 'custom', colors: draft.appearance.colors ?? PALETTES.find((item) => item.id === draft.appearance.palette)?.colors ?? PALETTES[0].colors}})}
+            className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 ${draft.appearance.palette === 'custom' ? 'border-emerald-400' : 'border-white/10'}`}>
+            <span aria-hidden="true" className="h-5 w-5 rounded-full bg-[conic-gradient(#ef4444,#facc15,#22c55e,#3b82f6,#a855f7,#ef4444)]" />Custom colours{draft.appearance.palette === 'custom' && <Check className="h-3.5 w-3.5 text-emerald-300" />}
+          </button></div>
+          {draft.appearance.palette === 'custom' && draft.appearance.colors
+            ? <StoryColorFields colors={draft.appearance.colors} onChange={(colors) => set({appearance: {...draft.appearance, colors}})} />
+            : <p className="text-xs text-zinc-500">Presets always keep text readable. Pick Custom colours to choose your own.</p>}
         </section>
 
-        <ImageSlot id="background" label="Background image (optional)" hint={draft.appearance.palette === 'paper' ? 'Not shown with the light Paper colours.' : 'Shown behind the top of the story under a dark overlay.'}
+        <ImageSlot id="background" label="Background image (optional)" hint={lightPage(draft.appearance) ? 'Not shown on a light background colour.' : 'Shown behind the top of the story under a dark overlay.'}
           media={draft.backgroundMediaId ? mediaById.get(draft.backgroundMediaId) ?? null : null} text={draft.backgroundMediaId ? draft.mediaText[draft.backgroundMediaId] ?? EMPTY_TEXT : EMPTY_TEXT}
           uploading={uploading === 'background'} error={uploadError?.role === 'background' ? uploadError.message : null} onFile={(file) => void upload('background', file)}
           onText={(text) => draft.backgroundMediaId && setText(draft.backgroundMediaId, text)} onRemove={() => { const media = draft.backgroundMediaId && mediaById.get(draft.backgroundMediaId); if (media) void removeMedia(media) }} />
@@ -362,6 +380,12 @@ function PreviewStep({story, view, dirty, busy, onCommand}: {story: AdminStory; 
     </div>
     <p className="text-xs text-zinc-500">Only one story is featured at a time. Featuring this one replaces the current feature.</p>
   </div>
+}
+
+/** Light pages don't show the background image (it is made for a dark overlay); matches the renderer. */
+function lightPage(appearance: StoryAppearance): boolean {
+  if (appearance.palette === 'custom') return validColors(appearance.colors) && customTheme(appearance.colors).light
+  return appearance.palette === 'paper'
 }
 
 function Field({id, label, hint, className, children}: {id: string; label: string; hint?: string; className?: string; children: React.ReactNode}) {

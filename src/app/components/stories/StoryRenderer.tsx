@@ -1,4 +1,4 @@
-import {createContext, Fragment, useContext, type ReactNode} from 'react'
+import {createContext, Fragment, useContext, type CSSProperties, type ReactNode} from 'react'
 import {ArrowRight, Disc3, Eye, Pause, Play, ShoppingBag} from 'lucide-react'
 import {Link} from 'react-router-dom'
 
@@ -7,36 +7,55 @@ import {usePreview} from '@/hooks/useStorePreview'
 import {storeAssetUrl} from '@/lib/musicStoreApi'
 import {parseInline} from '@/lib/storyInline'
 import {tidyQuote} from '@/lib/storyQuote'
-import {storyMediaUrl, type StoryBlock, type StoryMedia, type StoryPalette, type StoryView} from '@/lib/storiesApi'
+import {customTheme, validColors} from '@/lib/storyColors'
+import {storyMediaUrl, type StoryAppearance, type StoryBlock, type StoryMedia, type StoryPalette, type StoryView} from '@/lib/storiesApi'
 
 /**
  * The one renderer for stories: the public page and the admin preview both use it, so what an
- * editor previews is exactly what readers get. Colours come from a fixed palette that keeps text
- * readable; nothing an editor types is rendered as HTML.
+ * editor previews is exactly what readers get. Colours come from a preset palette, or from custom
+ * colours that passed a contrast check, so text stays readable; nothing an editor types is rendered as HTML.
  */
 
-type Palette = {hex: string; page: string; text: string; muted: string; accent: string; button: string; rule: string; surface: string}
+/** `light`: a light page, where a background image (made for a dark overlay) is not shown. */
+type Palette = {hex: string; page: string; text: string; muted: string; accent: string; button: string; rule: string; surface: string; light: boolean}
 
-const PALETTES: Record<StoryPalette, Palette> = {
-  ink: {hex: '#0a0a0b', page: 'bg-[#0a0a0b]', text: 'text-zinc-100', muted: 'text-zinc-400', accent: 'text-emerald-400', button: 'bg-emerald-400 text-zinc-950 hover:bg-emerald-300', rule: 'border-white/10', surface: 'bg-white/[0.04]'},
-  midnight: {hex: '#0a0f1f', page: 'bg-[#0a0f1f]', text: 'text-slate-100', muted: 'text-slate-400', accent: 'text-sky-300', button: 'bg-sky-300 text-slate-950 hover:bg-sky-200', rule: 'border-white/10', surface: 'bg-white/[0.04]'},
-  violet: {hex: '#110a1c', page: 'bg-[#110a1c]', text: 'text-zinc-100', muted: 'text-zinc-400', accent: 'text-fuchsia-400', button: 'bg-fuchsia-500 text-white hover:bg-fuchsia-400', rule: 'border-white/10', surface: 'bg-white/[0.05]'},
-  teal: {hex: '#071618', page: 'bg-[#071618]', text: 'text-zinc-100', muted: 'text-zinc-400', accent: 'text-cyan-300', button: 'bg-cyan-300 text-zinc-950 hover:bg-cyan-200', rule: 'border-white/10', surface: 'bg-white/[0.04]'},
-  paper: {hex: '#ffffff', page: 'bg-white', text: 'text-zinc-900', muted: 'text-zinc-600', accent: 'text-violet-700', button: 'bg-violet-700 text-white hover:bg-violet-600', rule: 'border-zinc-200', surface: 'bg-zinc-50'},
+const PALETTES: Record<Exclude<StoryPalette, 'custom'>, Palette> = {
+  ink: {light: false, hex: '#0a0a0b', page: 'bg-[#0a0a0b]', text: 'text-zinc-100', muted: 'text-zinc-400', accent: 'text-emerald-400', button: 'bg-emerald-400 text-zinc-950 hover:bg-emerald-300', rule: 'border-white/10', surface: 'bg-white/[0.04]'},
+  midnight: {light: false, hex: '#0a0f1f', page: 'bg-[#0a0f1f]', text: 'text-slate-100', muted: 'text-slate-400', accent: 'text-sky-300', button: 'bg-sky-300 text-slate-950 hover:bg-sky-200', rule: 'border-white/10', surface: 'bg-white/[0.04]'},
+  violet: {light: false, hex: '#110a1c', page: 'bg-[#110a1c]', text: 'text-zinc-100', muted: 'text-zinc-400', accent: 'text-fuchsia-400', button: 'bg-fuchsia-500 text-white hover:bg-fuchsia-400', rule: 'border-white/10', surface: 'bg-white/[0.05]'},
+  teal: {light: false, hex: '#071618', page: 'bg-[#071618]', text: 'text-zinc-100', muted: 'text-zinc-400', accent: 'text-cyan-300', button: 'bg-cyan-300 text-zinc-950 hover:bg-cyan-200', rule: 'border-white/10', surface: 'bg-white/[0.04]'},
+  paper: {light: true, hex: '#ffffff', page: 'bg-white', text: 'text-zinc-900', muted: 'text-zinc-600', accent: 'text-violet-700', button: 'bg-violet-700 text-white hover:bg-violet-600', rule: 'border-zinc-200', surface: 'bg-zinc-50'},
 }
 
-function paletteFor(name: StoryPalette | undefined): Palette {
-  return PALETTES[name ?? 'ink'] ?? PALETTES.ink
+/** Custom colours reach the classes through CSS variables set on the article. */
+const CUSTOM_PALETTE: Omit<Palette, 'hex' | 'light'> = {
+  page: 'bg-[color:var(--story-bg)]', text: 'text-[color:var(--story-text)]', muted: 'text-[color:var(--story-muted)]', accent: 'text-[color:var(--story-accent)]',
+  button: 'bg-[color:var(--story-accent)] text-[color:var(--story-on-accent)] hover:opacity-90', rule: 'border-[color:var(--story-rule)]', surface: 'bg-[color:var(--story-surface)]',
+}
+
+function paletteFor(appearance: StoryAppearance): {palette: Palette; style?: CSSProperties} {
+  if (appearance.palette === 'custom') {
+    if (!validColors(appearance.colors)) return {palette: PALETTES.ink}
+    const theme = customTheme(appearance.colors)
+    return {
+      palette: {...CUSTOM_PALETTE, hex: theme.background, light: theme.light},
+      style: {
+        '--story-bg': theme.background, '--story-text': theme.text, '--story-muted': theme.muted, '--story-accent': theme.accent,
+        '--story-on-accent': theme.onAccent, '--story-rule': theme.rule, '--story-surface': theme.surface,
+      } as CSSProperties,
+    }
+  }
+  return {palette: PALETTES[appearance.palette] ?? PALETTES.ink}
 }
 
 /** Share controls for the public page (absent in the admin preview). */
 const ShareSlot = createContext<ReactNode>(null)
 
 export function StoryRenderer({story, share}: {story: StoryView; share?: ReactNode}) {
-  const palette = paletteFor(story.appearance.palette)
+  const {palette, style} = paletteFor(story.appearance)
   // A background image only sits behind light-on-dark palettes, under an enforced dark overlay.
-  const background = story.appearance.palette !== 'paper' ? story.background : null
-  return <ShareSlot.Provider value={share ?? null}><article className={`relative min-h-full overflow-hidden ${palette.page} ${palette.text}`}>
+  const background = palette.light ? null : story.background
+  return <ShareSlot.Provider value={share ?? null}><article style={style} className={`relative min-h-full overflow-hidden ${palette.page} ${palette.text}`}>
     {background && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[34rem]">
       <img src={storyMediaUrl(background.url)} alt="" className="h-full w-full object-cover" />
       <div className="absolute inset-0" style={{backgroundColor: `rgba(0,0,0,${Math.max(story.appearance.overlay, 35) / 100})`}} />

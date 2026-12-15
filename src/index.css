@@ -2891,3 +2891,24 @@
   opacity: 0;
   transform: translateY(6px);
 }
+
+/* Story editor (admin): the writing area mirrors the article's reading styles. */
+.story-editor-body {
+  font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  font-size: 1.075rem;
+  line-height: 1.8;
+  color: #f4f4f5;
+}
+.story-editor-body > * + * { margin-top: 1rem; }
+.story-editor-body h2 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 1.5rem; font-weight: 900; padding-top: 0.5rem; }
+.story-editor-body ul { list-style: disc; padding-left: 1.5rem; }
+.story-editor-body blockquote { border-left: 4px solid #34d399; padding-left: 1rem; font-style: italic; color: #d4d4d8; }
+.story-editor-body a { color: #34d399; text-decoration: underline; text-underline-offset: 2px; }
+.story-editor-body p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #71717a;
+  pointer-events: none;
+}
+.story-editor-body .ProseMirror-selectednode { outline: none; }
