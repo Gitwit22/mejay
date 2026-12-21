@@ -196,7 +196,8 @@ export function PartyModeView() {
               <NowPlaying />
             </div>
 
-            <div className="min-h-0 rounded-xl border border-white/10 bg-white/5 backdrop-blur-sm overflow-visible md:overflow-hidden">
+            {/* No backdrop blur here: the glass cards inside blur on their own, and a blurred panel around blurred cards in a scrolling area makes Chrome paint stale rectangular patches over the cards. */}
+            <div className="min-h-0 rounded-xl border border-white/10 bg-white/5 overflow-visible md:overflow-hidden">
               {/* Mobile panel switcher: Queue <-> Settings */}
               <div className="p-2">
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-white/5">
@@ -260,7 +261,8 @@ export function PartyModeView() {
               <NowPlaying />
             </div>
 
-            <div className="min-h-0 rounded-xl border border-white/10 bg-white/5 backdrop-blur-sm overflow-hidden flex flex-col">
+            {/* No backdrop blur here: the glass cards inside blur on their own, and a blurred panel around blurred cards in a scrolling area makes Chrome paint stale rectangular patches over the cards. */}
+            <div className="min-h-0 rounded-xl border border-white/10 bg-white/5 overflow-hidden flex flex-col">
               <div className="p-2 shrink-0">
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-white/5">
                   <button
