@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/*", "/stories/*", "/app/store/*", "/artist/*"],
+  "include": ["/api/*", "/stories/*", "/app/store/*", "/artist/*", "/", "/stories", "/about", "/pricing", "/contact", "/terms", "/privacy", "/sitemap.xml"],
   "exclude": []
 }

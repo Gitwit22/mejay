@@ -18,6 +18,10 @@ Configure the Pages project with:
 
 On `mejay2.pages.dev`, `mejayapp.com` and `mejay.us` (plus their `www.` hosts), the frontend uses the `/api/*` Pages Function proxy so session cookies remain first-party. The proxy targets `https://mejay-api.onrender.com` by default; set the Pages runtime variable `API_ORIGIN` to override it. `public/_routes.json` keeps `/api/*` on the Pages Function path (along with `/stories/*`, `/app/store/*` and `/artist/*`, whose functions fill in link-preview tags for shared stories, releases and artist pages), and `public/_redirects` continues to provide SPA routing for app paths such as `/app/provider`.
 
+### Search engines
+
+The same site answers on every domain above, so `functions/_middleware.ts` adds a `<link rel="canonical">` to each public page (home, `/stories`, `/about`, `/pricing`, `/contact`, `/terms`, `/privacy`, and each artist, story and store release page), pointing at `https://mejay.us`. Set the Pages variable `CANONICAL_ORIGIN` to an `https://` origin to change the main domain. Nobody is redirected. `functions/sitemap.xml.ts` serves `/sitemap.xml` from the public catalog and published stories. `public/robots.txt` points to it and keeps `/download` and `/purchase/` pages out of search. These exact paths are listed in `public/_routes.json`; a new public page needs adding there and to `STATIC_PUBLIC_PATHS` in `src/lib/seo.ts`.
+
 ## Render
 
 Create the service from `render.yaml`, or use these settings:
