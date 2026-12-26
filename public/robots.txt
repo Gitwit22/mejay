@@ -1,8 +1,12 @@
 User-agent: Googlebot
 Allow: /
+Disallow: /download
+Disallow: /purchase/
 
 User-agent: Bingbot
 Allow: /
+Disallow: /download
+Disallow: /purchase/
 
 User-agent: Twitterbot
 Allow: /
@@ -12,3 +16,7 @@ Allow: /
 
 User-agent: *
 Allow: /
+Disallow: /download
+Disallow: /purchase/
+
+Sitemap: https://mejay.us/sitemap.xml
